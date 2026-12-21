@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -32,7 +35,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,12 +49,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.johnhennis.obstweinrechner.data.FruitSponsor
 import app.johnhennis.obstweinrechner.ui.AppViewModelFactory
+import app.johnhennis.obstweinrechner.ui.common.CellarTopAppBar
 import app.johnhennis.obstweinrechner.ui.common.ScaledContent
+import app.johnhennis.obstweinrechner.ui.common.tableHeader
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -89,9 +92,10 @@ fun SponsorScreen(
     val coroutineScope = rememberCoroutineScope()
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Obstsponsoren") },
+            CellarTopAppBar(
+                title = "Obstsponsoren",
                 navigationIcon = {
                     IconButton(onClick = onOpenMenu) {
                         Icon(Icons.Filled.Menu, contentDescription = "Menü")
@@ -109,7 +113,7 @@ fun SponsorScreen(
         }
     ) { padding ->
         if (yearGroups.isEmpty()) {
-            Column(modifier = Modifier.padding(padding).padding(16.dp)) {
+            Column(modifier = Modifier.padding(padding).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text("Noch keine Sponsoren erfasst. Oben rechts mit + einen neuen hinzufügen.", style = MaterialTheme.typography.bodyMedium)
             }
         } else {
@@ -135,11 +139,11 @@ fun SponsorScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { expandedYear = if (isExpanded) null else entry.jahr }
-                                        .padding(top = 8.dp, bottom = 4.dp),
+                                        .padding(vertical = 2.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
                                             if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                             contentDescription = null
@@ -147,21 +151,22 @@ fun SponsorScreen(
                                         Text(
                                             "${entry.jahr} (${entry.count})",
                                             style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
-                                    IconButton(onClick = { confirmDeleteYear = entry.jahr }, modifier = Modifier.size(32.dp)) {
-                                        Icon(Icons.Filled.Delete, contentDescription = "Jahr ${entry.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
+                                    IconButton(onClick = { confirmDeleteYear = entry.jahr }, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Jahr ${entry.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 if (isExpanded) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
+                                        modifier = Modifier.tableHeader(),
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         ColumnLabel("Wer", Modifier.weight(1f))
                                         ColumnLabel("Sorte", Modifier.weight(1f))
-                                        Spacer(Modifier.size(28.dp))
+                                        Spacer(Modifier.width(48.dp))
                                     }
                                 }
                                 HorizontalDivider(modifier = Modifier.padding(bottom = 6.dp))
@@ -236,7 +241,7 @@ private fun ColumnLabel(text: String, modifier: Modifier) {
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
+        modifier = modifier.padding(start = 6.dp)
     )
 }
 
@@ -262,14 +267,14 @@ private fun SponsorRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
             .padding(10.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             RowField(wer, { wer = it; userEdited = true }, "Wer", Modifier.weight(1f), onFocus = onFocusGained)
             RowField(sorte, { sorte = it; userEdited = true }, "Sorte", Modifier.weight(1f), onFocus = onFocusGained)
-            IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Filled.Delete, contentDescription = "Entfernen", modifier = Modifier.size(18.dp))
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Entfernen", modifier = Modifier.size(18.dp))
             }
         }
         Row(modifier = Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -317,7 +322,7 @@ private fun AddSponsorDialog(
         title = { ScaledContent(factory) { Text("Neuer Sponsor") } },
         text = {
             ScaledContent(factory) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = jahr,
                         onValueChange = { new -> if (new.isEmpty() || new.matches(Regex("^[0-9]{0,4}$"))) jahr = new },

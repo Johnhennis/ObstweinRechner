@@ -5,12 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -24,7 +25,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -42,7 +42,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.johnhennis.obstweinrechner.data.InfoEntry
 import app.johnhennis.obstweinrechner.data.ThemeMode
 import app.johnhennis.obstweinrechner.ui.AppViewModelFactory
+import app.johnhennis.obstweinrechner.ui.common.CellarCard
+import app.johnhennis.obstweinrechner.ui.common.CellarTopAppBar
 import app.johnhennis.obstweinrechner.ui.common.ScaledContent
+import app.johnhennis.obstweinrechner.ui.common.TrashActions
 import kotlin.math.roundToInt
 
 private fun readVersionLabel(context: android.content.Context): String {
@@ -81,9 +84,10 @@ fun SettingsScreen(
     var confirmDelete by remember { mutableStateOf<InfoEntry?>(null) }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Einstellungen") },
+            CellarTopAppBar(
+                title = "Einstellungen",
                 navigationIcon = {
                     IconButton(onClick = onOpenMenu) {
                         Icon(Icons.Filled.Menu, contentDescription = "Menü")
@@ -93,8 +97,8 @@ fun SettingsScreen(
         }
     ) { padding ->
         Column(
-            modifier = Modifier.padding(padding).padding(16.dp).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier.padding(padding).padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
                 versionLabel,
@@ -125,14 +129,16 @@ fun SettingsScreen(
 
             HorizontalDivider()
 
-            Text("Schriftgröße", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Schriftgröße", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text("${(sliderPosition * 100).roundToInt()} %", style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary)
+            }
             Text(
                 "Gilt nur auf diesem Gerät und wirkt sich auf die gesamte App aus.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
-            Text("${(sliderPosition * 100).roundToInt()} %", style = MaterialTheme.typography.headlineSmall)
 
             Slider(
                 value = sliderPosition,
@@ -150,7 +156,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Informationen", style = MaterialTheme.typography.titleMedium)
+                Text("Informationen", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = { showAddInfo = true }) {
                     Icon(Icons.Filled.Add, contentDescription = "Eintrag hinzufügen")
                 }
@@ -164,7 +170,7 @@ fun SettingsScreen(
                 )
             } else {
                 infoEntries.forEach { entry ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    CellarCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.padding(12.dp).fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -172,7 +178,7 @@ fun SettingsScreen(
                         ) {
                             Text(entry.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                             IconButton(onClick = { confirmDelete = entry }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Entfernen")
+                                Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Entfernen")
                             }
                         }
                     }
@@ -191,15 +197,13 @@ fun SettingsScreen(
                         Text("Papierkorb leeren", color = MaterialTheme.colorScheme.error)
                     }
                     trashedInfoEntries.forEach { entry ->
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        CellarCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(entry.text, style = MaterialTheme.typography.bodyMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { viewModel.restoreInfoEntry(entry) }) { Text("Wiederherstellen") }
-                                    TextButton(onClick = { viewModel.deleteInfoEntryPermanently(entry) }) {
-                                        Text("Endgültig löschen", color = MaterialTheme.colorScheme.error)
-                                    }
-                                }
+                                TrashActions(
+                                    onRestore = { viewModel.restoreInfoEntry(entry) },
+                                    onDelete = { viewModel.deleteInfoEntryPermanently(entry) }
+                                )
                             }
                         }
                     }
@@ -247,7 +251,7 @@ private fun AddInfoDialog(
         title = { ScaledContent(factory) { Text("Neuer Eintrag") } },
         text = {
             ScaledContent(factory) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Text") }, modifier = Modifier.fillMaxWidth())
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }

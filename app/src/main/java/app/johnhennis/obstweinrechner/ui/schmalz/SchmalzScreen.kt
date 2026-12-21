@@ -2,10 +2,9 @@ package app.johnhennis.obstweinrechner.ui.schmalz
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,8 +17,8 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,7 +26,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,9 +33,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +47,9 @@ import app.johnhennis.obstweinrechner.data.ExtraIngredient
 import app.johnhennis.obstweinrechner.data.SchmalzCalculationResult
 import app.johnhennis.obstweinrechner.data.SchmalzRecipe
 import app.johnhennis.obstweinrechner.ui.AppViewModelFactory
+import app.johnhennis.obstweinrechner.ui.common.CellarTopAppBar
+import app.johnhennis.obstweinrechner.ui.common.QuantityFields
+import app.johnhennis.obstweinrechner.ui.common.ResultRow
 import app.johnhennis.obstweinrechner.ui.common.ScaledContent
 import java.util.Locale
 
@@ -67,9 +68,10 @@ fun SchmalzScreen(
     var showEditor by remember { mutableStateOf(false) }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Schmalz-Rechner") },
+            CellarTopAppBar(
+                title = "Schmalz-Rechner",
                 navigationIcon = {
                     IconButton(onClick = onOpenMenu) {
                         Icon(Icons.Filled.Menu, contentDescription = "Menü")
@@ -84,8 +86,8 @@ fun SchmalzScreen(
         }
     ) { padding ->
         Column(
-            modifier = Modifier.padding(padding).padding(16.dp).fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier.padding(padding).padding(12.dp).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedTextField(
                 value = uiState.literText,
@@ -121,10 +123,15 @@ fun SchmalzScreen(
 private fun ResultCard(result: SchmalzCalculationResult) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        )
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Zutaten für ${fmt(result.zielLiter)} L Schmalz", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Zutaten für ${fmt(result.zielLiter)} L Schmalz", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.secondary)
+            HorizontalDivider(color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f))
             if (result.schmalzStueck > EPS) ResultRow("Schmalz (250g)", "${fmt(result.schmalzStueck)} Stück")
             if (result.ruckenfettKg > EPS) ResultRow("Rückenfett", "${fmt(result.ruckenfettKg)} kg")
             if (result.aepfelStueck > EPS) ResultRow("Äpfel", "${fmt(result.aepfelStueck)} Stück")
@@ -136,14 +143,6 @@ private fun ResultCard(result: SchmalzCalculationResult) {
                 if (menge > EPS) ResultRow(name, fmt(menge))
             }
         }
-    }
-}
-
-@Composable
-private fun ResultRow(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
-        Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -175,7 +174,9 @@ private fun SchmalzEditorDialog(
         text = {
             ScaledContent(factory) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth()
+                        .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.62f)
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
@@ -191,36 +192,37 @@ private fun SchmalzEditorDialog(
                     SimpleNumberField("Majoran (g)", majoran) { majoran = it }
                     SimpleNumberField("Thymian (g)", thymian) { thymian = it }
 
-                    Divider()
+                    HorizontalDivider()
                     Text("Zusätzliche Zutaten", style = MaterialTheme.typography.titleSmall)
 
                     extraIngredients.forEachIndexed { index, (ingName, ingMenge) ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        QuantityFields(
+                            name = { field ->
+                                OutlinedTextField(
+                                    value = ingName,
+                                    onValueChange = { extraIngredients[index] = it to ingMenge },
+                                    label = { Text("Name") },
+                                    singleLine = true,
+                                    modifier = field
+                                )
+                            },
+                            quantity = { field ->
+                                OutlinedTextField(
+                                    value = ingMenge,
+                                    onValueChange = { new ->
+                                        if (new.isEmpty() || new.matches(Regex("^[0-9]*[.,]?[0-9]*$"))) {
+                                            extraIngredients[index] = ingName to new
+                                        }
+                                    },
+                                    label = { Text("Menge") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    singleLine = true,
+                                    modifier = field
+                                )
+                            }
                         ) {
-                            OutlinedTextField(
-                                value = ingName,
-                                onValueChange = { extraIngredients[index] = it to ingMenge },
-                                label = { Text("Name") },
-                                singleLine = true,
-                                modifier = Modifier.width(170.dp)
-                            )
-                            OutlinedTextField(
-                                value = ingMenge,
-                                onValueChange = { new ->
-                                    if (new.isEmpty() || new.matches(Regex("^[0-9]*[.,]?[0-9]*$"))) {
-                                        extraIngredients[index] = ingName to new
-                                    }
-                                },
-                                label = { Text("Menge") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                singleLine = true,
-                                modifier = Modifier.width(100.dp)
-                            )
                             IconButton(onClick = { extraIngredients.removeAt(index) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Entfernen")
+                                Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Entfernen")
                             }
                         }
                     }

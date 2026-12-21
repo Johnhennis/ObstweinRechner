@@ -2,7 +2,6 @@ package app.johnhennis.obstweinrechner.ui.calculator
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -20,9 +19,11 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -30,7 +31,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,10 +50,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.johnhennis.obstweinrechner.data.CalculationResult
 import app.johnhennis.obstweinrechner.data.FruitRecipe
 import app.johnhennis.obstweinrechner.ui.AppViewModelFactory
+import app.johnhennis.obstweinrechner.ui.common.CellarTopAppBar
+import app.johnhennis.obstweinrechner.ui.common.ResultRow
 import app.johnhennis.obstweinrechner.ui.common.ScaledContent
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 private const val EPS = 0.0001
 
@@ -72,9 +74,10 @@ fun CalculatorScreen(
     val coroutineScope = rememberCoroutineScope()
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Obstwein-Rechner") },
+            CellarTopAppBar(
+                title = "Obstwein-Rechner",
                 navigationIcon = {
                     IconButton(onClick = onOpenMenu) {
                         Icon(Icons.Filled.Menu, contentDescription = "Menü")
@@ -89,11 +92,11 @@ fun CalculatorScreen(
         Column(
             modifier = Modifier
                 .padding(padding)
-                .padding(16.dp)
+                .padding(12.dp)
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
                 .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             FruitDropdown(
                 factory = factory,
@@ -197,7 +200,7 @@ private fun FruitDropdown(
             readOnly = true,
             label = { Text("Frucht") },
             trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) },
-            modifier = Modifier.menuAnchor().fillMaxWidth()
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
         )
         DropdownMenu(
             expanded = expanded,
@@ -223,11 +226,16 @@ private fun FruitDropdown(
 private fun ResultCard(recipeName: String, result: CalculationResult) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        )
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Rezept für $recipeName", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            ResultRow("Ziel-Menge Wein", "${fmt(result.zielLiter)} L")
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Rezept für $recipeName", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.secondary)
+            HorizontalDivider(color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f))
+            ResultRow("Ziel-Menge Wein", "${fmt(result.zielLiter)} L", highlight = true)
             if (result.fruchtKg > EPS) ResultRow("Fruchtmenge", "${fmt(result.fruchtKg)} kg")
             if (result.saftLiter > EPS) ResultRow("Ausbeute Saft", "${fmt(result.saftLiter)} L")
             if (result.wasserLiter > EPS) ResultRow("Wasser", "${fmt(result.wasserLiter)} L")
@@ -240,14 +248,6 @@ private fun ResultCard(recipeName: String, result: CalculationResult) {
                 if (menge > EPS) ResultRow(name, fmt(menge))
             }
         }
-    }
-}
-
-@Composable
-private fun ResultRow(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
-        Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
     }
 }
 

@@ -1,5 +1,6 @@
 package app.johnhennis.obstweinrechner.ui.winestock
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -31,31 +34,33 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.johnhennis.obstweinrechner.data.WineStockItem
 import app.johnhennis.obstweinrechner.ui.AppViewModelFactory
+import app.johnhennis.obstweinrechner.ui.common.CellarTopAppBar
 import app.johnhennis.obstweinrechner.ui.common.ScaledContent
+import app.johnhennis.obstweinrechner.ui.common.TableField
+import app.johnhennis.obstweinrechner.ui.common.TableRow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val MENGE_WIDTH = 72.dp
-private val DELETE_WIDTH = 28.dp
+private val TABLE_WIDTH = 296.dp
+private val DELETE_WIDTH = 48.dp
 
 private fun fmtWhole(v: Double): String = v.toLong().toString()
 private fun formatFieldValue(v: Double): String = v.toLong().toString()
@@ -92,10 +97,12 @@ fun WineStockScreen(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
+    val tableScroll = rememberScrollState()
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Weinbestand") },
+            CellarTopAppBar(
+                title = "Weinbestand",
                 navigationIcon = {
                     IconButton(onClick = onOpenMenu) {
                         Icon(Icons.Filled.Menu, contentDescription = "Menü")
@@ -113,7 +120,7 @@ fun WineStockScreen(
         }
     ) { padding ->
         if (yearGroups.isEmpty()) {
-            Column(modifier = Modifier.padding(padding).padding(16.dp)) {
+            Column(modifier = Modifier.padding(padding).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text("Noch keine Positionen erfasst. Oben rechts mit + eine neue Position hinzufügen.", style = MaterialTheme.typography.bodyMedium)
             }
         } else {
@@ -140,11 +147,11 @@ fun WineStockScreen(
                                     .clickable { expandedYear = if (isExpanded) null else entry.group.jahr }
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
                                             if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                             contentDescription = null
@@ -152,31 +159,29 @@ fun WineStockScreen(
                                         Text(
                                             "${entry.group.jahr} (${entry.group.items.size})",
                                             style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
-                                    IconButton(onClick = { confirmDeleteYear = entry.group.jahr }, modifier = Modifier.size(32.dp)) {
-                                        Icon(Icons.Filled.Delete, contentDescription = "Jahr ${entry.group.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
+                                    IconButton(onClick = { confirmDeleteYear = entry.group.jahr }, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Jahr ${entry.group.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 Text(
                                     "Soll: ${fmtWhole(entry.group.sollSumme)} L    Ist: ${fmtWhole(entry.group.aktuelleSumme)} L",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.secondary,
                                     modifier = Modifier.padding(bottom = 4.dp)
                                 )
                                 if (isExpanded) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
+                                    TableRow(tableScroll, TABLE_WIDTH, header = true) {
                                         ColumnLabel(
                                             "Sorte (${entry.group.items.size}) – ${entry.group.vorhandenAnzahl} vorhanden",
                                             Modifier.weight(1.5f)
                                         )
-                                        ColumnLabel("Soll (L)", Modifier.width(MENGE_WIDTH))
-                                        ColumnLabel("Ist (L)", Modifier.width(MENGE_WIDTH))
-                                        Spacer(Modifier.size(DELETE_WIDTH))
+                                        ColumnLabel("Soll (L)", Modifier.width(68.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)))
+                                        ColumnLabel("Ist (L)", Modifier.width(68.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)))
+                                        Spacer(Modifier.width(DELETE_WIDTH))
                                     }
                                 }
                                 HorizontalDivider()
@@ -184,6 +189,7 @@ fun WineStockScreen(
                         }
                         is WineStockListEntry.Row -> {
                             WineStockRow(
+                                tableScroll = tableScroll,
                                 item = entry.item,
                                 onUpdate = { viewModel.updateItem(it) },
                                 onDelete = { confirmDeleteItem = entry.item },
@@ -251,12 +257,13 @@ private fun ColumnLabel(text: String, modifier: Modifier) {
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
+        modifier = modifier.padding(start = 6.dp)
     )
 }
 
 @Composable
 private fun WineStockRow(
+    tableScroll: ScrollState,
     item: WineStockItem,
     onUpdate: (WineStockItem) -> Unit,
     onDelete: () -> Unit,
@@ -281,50 +288,30 @@ private fun WineStockRow(
     }
 
     Column {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            RowField(sorte, { sorte = it; userEdited = true }, Modifier.weight(1.5f), onFocus = onFocusGained)
-            RowField(
+        TableRow(tableScroll, TABLE_WIDTH) {
+            TableField("Sorte", sorte, { sorte = it; userEdited = true }, Modifier.weight(1.5f), onFocus = onFocusGained)
+            TableField(
+                label = "Soll (L)",
                 value = sollText,
                 onValueChange = { new -> if (new.isEmpty() || new.matches(Regex("^[0-9]*$"))) { sollText = new; userEdited = true } },
-                modifier = Modifier.width(MENGE_WIDTH),
+                modifier = Modifier.width(68.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
                 keyboardType = KeyboardType.Number,
                 onFocus = onFocusGained
             )
-            RowField(
+            TableField(
+                label = "Ist (L)",
                 value = aktuellText,
                 onValueChange = { new -> if (new.isEmpty() || new.matches(Regex("^[0-9]*$"))) { aktuellText = new; userEdited = true } },
-                modifier = Modifier.width(MENGE_WIDTH),
+                modifier = Modifier.width(68.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
                 keyboardType = KeyboardType.Number,
                 onFocus = onFocusGained
             )
             IconButton(onClick = onDelete, modifier = Modifier.size(DELETE_WIDTH)) {
-                Icon(Icons.Filled.Delete, contentDescription = "Entfernen", modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Entfernen", modifier = Modifier.size(18.dp))
             }
         }
         HorizontalDivider()
     }
-}
-
-@Composable
-private fun RowField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    keyboardType: KeyboardType = KeyboardType.Text,
-    onFocus: () -> Unit = {}
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        textStyle = MaterialTheme.typography.bodyMedium,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        modifier = modifier.onFocusChanged { if (it.isFocused) onFocus() }
-    )
 }
 
 @Composable
@@ -345,7 +332,7 @@ private fun AddWineStockDialog(
         title = { ScaledContent(factory) { Text("Neue Position") } },
         text = {
             ScaledContent(factory) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = jahr,
                         onValueChange = { new -> if (new.isEmpty() || new.matches(Regex("^[0-9]{0,4}$"))) jahr = new },

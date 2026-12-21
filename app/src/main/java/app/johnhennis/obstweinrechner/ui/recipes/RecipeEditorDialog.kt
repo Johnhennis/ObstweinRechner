@@ -2,10 +2,11 @@ package app.johnhennis.obstweinrechner.ui.recipes
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -15,7 +16,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +29,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
@@ -37,6 +37,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -47,6 +48,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.johnhennis.obstweinrechner.data.ExtraIngredient
 import app.johnhennis.obstweinrechner.data.FruitRecipe
 import app.johnhennis.obstweinrechner.ui.AppViewModelFactory
+import app.johnhennis.obstweinrechner.ui.common.QuantityFields
 import app.johnhennis.obstweinrechner.ui.common.ScaledContent
 
 private fun displayValue(value: Double?): String =
@@ -74,6 +76,7 @@ private fun Modifier.clearFocusOnEnter(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RecipeEditorDialog(
     factory: AppViewModelFactory,
@@ -107,7 +110,9 @@ fun RecipeEditorDialog(
         text = {
             ScaledContent(factory) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
+                    modifier = Modifier.fillMaxWidth()
+                        .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.62f)
+                        .verticalScroll(rememberScrollState()).imePadding(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
@@ -147,37 +152,38 @@ fun RecipeEditorDialog(
                         modifier = Modifier.fillMaxWidth().clearFocusOnEnter(focusManager, keyboardController)
                     )
 
-                    Divider()
+                    HorizontalDivider()
                     Text("Zusätzliche Zutaten", style = MaterialTheme.typography.titleSmall)
 
                     extraIngredients.forEachIndexed { index, (ingName, ingMenge) ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        QuantityFields(
+                            name = { field ->
+                                OutlinedTextField(
+                                    value = ingName,
+                                    onValueChange = { extraIngredients[index] = it to ingMenge },
+                                    label = { Text("Name") },
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                    singleLine = true,
+                                    modifier = field.moveFocusOnEnter(focusManager)
+                                )
+                            },
+                            quantity = { field ->
+                                OutlinedTextField(
+                                    value = ingMenge,
+                                    onValueChange = { new ->
+                                        if (new.isEmpty() || new.matches(Regex("^[0-9]*[.,]?[0-9]*$"))) {
+                                            extraIngredients[index] = ingName to new
+                                        }
+                                    },
+                                    label = { Text("Menge") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                                    singleLine = true,
+                                    modifier = field.moveFocusOnEnter(focusManager)
+                                )
+                            }
                         ) {
-                            OutlinedTextField(
-                                value = ingName,
-                                onValueChange = { extraIngredients[index] = it to ingMenge },
-                                label = { Text("Name") },
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                                singleLine = true,
-                                modifier = Modifier.width(170.dp).moveFocusOnEnter(focusManager)
-                            )
-                            OutlinedTextField(
-                                value = ingMenge,
-                                onValueChange = { new ->
-                                    if (new.isEmpty() || new.matches(Regex("^[0-9]*[.,]?[0-9]*$"))) {
-                                        extraIngredients[index] = ingName to new
-                                    }
-                                },
-                                label = { Text("Menge") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                                singleLine = true,
-                                modifier = Modifier.width(100.dp).moveFocusOnEnter(focusManager)
-                            )
                             IconButton(onClick = { extraIngredients.removeAt(index) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Entfernen")
+                                Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Entfernen")
                             }
                         }
                     }
@@ -237,7 +243,7 @@ fun RecipeEditorDialog(
         },
         dismissButton = {
             ScaledContent(factory) {
-                Row {
+                FlowRow {
                     if (recipe != null) {
                         TextButton(onClick = { viewModel.delete(recipe) { onDismiss() } }) {
                             Text("Löschen", color = MaterialTheme.colorScheme.error)

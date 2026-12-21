@@ -1,5 +1,6 @@
 package app.johnhennis.obstweinrechner.ui.prices
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,12 +8,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -31,7 +36,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -42,19 +46,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.johnhennis.obstweinrechner.data.FruitPrice
 import app.johnhennis.obstweinrechner.ui.AppViewModelFactory
+import app.johnhennis.obstweinrechner.ui.common.CellarTopAppBar
 import app.johnhennis.obstweinrechner.ui.common.ScaledContent
-import kotlinx.coroutines.delay
+import app.johnhennis.obstweinrechner.ui.common.TableField
+import app.johnhennis.obstweinrechner.ui.common.TableRow
 import java.util.Locale
+import kotlinx.coroutines.delay
 
-private val DATUM_WIDTH = 76.dp
-private val PREIS_WIDTH = 70.dp
-private val DELETE_WIDTH = 28.dp
+private val TABLE_WIDTH = 336.dp
+private val DELETE_WIDTH = 48.dp
 
 private enum class SortColumn { FRUCHT, DATUM, PREIS, QUELLE }
 private enum class SortDirection { ASC, DESC }
@@ -99,10 +106,12 @@ fun PricesScreen(
         }
     }
 
+    val tableScroll = rememberScrollState()
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Preise Obst") },
+            CellarTopAppBar(
+                title = "Preise Obst",
                 navigationIcon = {
                     IconButton(onClick = onOpenMenu) {
                         Icon(Icons.Filled.Menu, contentDescription = "Menü")
@@ -120,12 +129,12 @@ fun PricesScreen(
         }
     ) { padding ->
         if (sortedYearGroups.isEmpty()) {
-            Column(modifier = Modifier.padding(padding).padding(16.dp)) {
+            Column(modifier = Modifier.padding(padding).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text("Noch keine Preise erfasst. Oben rechts mit + einen Preis hinzufügen.", style = MaterialTheme.typography.bodyMedium)
             }
         } else {
             LazyColumn(
-                modifier = Modifier.padding(padding).padding(horizontal = 12.dp).fillMaxWidth(),
+                modifier = Modifier.padding(padding).padding(horizontal = 12.dp).fillMaxWidth().imePadding(),
                 contentPadding = PaddingValues(vertical = 8.dp)
             ) {
                 sortedYearGroups.forEach { group ->
@@ -135,11 +144,11 @@ fun PricesScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { expandedYear = if (isExpanded) null else group.jahr }
-                                .padding(top = 10.dp, bottom = 4.dp),
+                                .padding(vertical = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                     contentDescription = null
@@ -147,43 +156,41 @@ fun PricesScreen(
                                 Text(
                                     "${group.jahr} (${group.rows.size})",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                            IconButton(onClick = { confirmDeleteYear = group.jahr }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Jahr ${group.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
+                            IconButton(onClick = { confirmDeleteYear = group.jahr }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Jahr ${group.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
                             }
                         }
                         HorizontalDivider()
                     }
                     if (isExpanded) {
                         item(key = "columns_${group.jahr}") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                            TableRow(tableScroll, TABLE_WIDTH, header = true) {
                                 SortableColumnLabel(
                                     "Frucht", sortColumn == SortColumn.FRUCHT, sortDirection,
                                     { onSortClick(SortColumn.FRUCHT) }, Modifier.weight(1.3f)
                                 )
                                 SortableColumnLabel(
                                     "Datum", sortColumn == SortColumn.DATUM, sortDirection,
-                                    { onSortClick(SortColumn.DATUM) }, Modifier.width(DATUM_WIDTH)
+                                    { onSortClick(SortColumn.DATUM) }, Modifier.width(88.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))
                                 )
                                 SortableColumnLabel(
                                     "Preis €", sortColumn == SortColumn.PREIS, sortDirection,
-                                    { onSortClick(SortColumn.PREIS) }, Modifier.width(PREIS_WIDTH)
+                                    { onSortClick(SortColumn.PREIS) }, Modifier.width(62.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))
                                 )
                                 SortableColumnLabel(
                                     "Quelle", sortColumn == SortColumn.QUELLE, sortDirection,
                                     { onSortClick(SortColumn.QUELLE) }, Modifier.weight(1f)
                                 )
-                                Spacer(Modifier.size(DELETE_WIDTH))
+                                Spacer(Modifier.width(DELETE_WIDTH))
                             }
                         }
                         items(group.rows, key = { it.price.id }) { row ->
                             PriceRow(
+                                tableScroll = tableScroll,
                                 row = row,
                                 onUpdate = { viewModel.updateEntry(it) },
                                 onDelete = { confirmDeleteEntry = row.price }
@@ -251,11 +258,12 @@ private fun SortableColumnLabel(
     modifier: Modifier
 ) {
     Row(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.clickable(onClick = onClick).heightIn(min = 48.dp).padding(start = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text,
+            modifier = Modifier.weight(1f, fill = false),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -263,7 +271,7 @@ private fun SortableColumnLabel(
         if (active) {
             Icon(
                 if (direction == SortDirection.ASC) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
-                contentDescription = null,
+                contentDescription = if (direction == SortDirection.ASC) "Aufsteigend" else "Absteigend",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(14.dp)
             )
@@ -273,6 +281,7 @@ private fun SortableColumnLabel(
 
 @Composable
 private fun PriceRow(
+    tableScroll: ScrollState,
     row: PriceRow,
     onUpdate: (FruitPrice) -> Unit,
     onDelete: () -> Unit
@@ -299,25 +308,22 @@ private fun PriceRow(
     }
 
     Column {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            RowField(fruchtart, { fruchtart = it; userEdited = true }, Modifier.weight(1.3f))
-            RowField(datum, { datum = it; userEdited = true }, Modifier.width(DATUM_WIDTH))
-            RowField(
+        TableRow(tableScroll, TABLE_WIDTH) {
+            TableField("Frucht", fruchtart, { fruchtart = it; userEdited = true }, Modifier.weight(1.3f))
+            TableField("Datum", datum, { datum = it; userEdited = true }, Modifier.width(88.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)))
+            TableField(
+                label = "Preis €",
                 value = preisText,
                 onValueChange = { new -> if (new.isEmpty() || new.matches(Regex("^[0-9]*[.,]?[0-9]*$"))) { preisText = new; userEdited = true } },
-                modifier = Modifier.width(PREIS_WIDTH),
+                modifier = Modifier.width(62.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
                 keyboardType = KeyboardType.Decimal,
                 onFocusLost = {
                     preisText.replace(',', '.').toDoubleOrNull()?.let { preisText = fmt(it) }
                 }
             )
-            RowField(quelle, { quelle = it; userEdited = true }, Modifier.weight(1f))
+            TableField("Quelle", quelle, { quelle = it; userEdited = true }, Modifier.weight(1f))
             IconButton(onClick = onDelete, modifier = Modifier.size(DELETE_WIDTH)) {
-                Icon(Icons.Filled.Delete, contentDescription = "Entfernen", modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Entfernen", modifier = Modifier.size(18.dp))
             }
         }
         if (row.vorjahresPreis != null) {
@@ -329,24 +335,6 @@ private fun PriceRow(
         }
         HorizontalDivider()
     }
-}
-
-@Composable
-private fun RowField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    keyboardType: KeyboardType = KeyboardType.Text,
-    onFocusLost: () -> Unit = {}
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        textStyle = MaterialTheme.typography.bodyMedium,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        modifier = modifier.onFocusChanged { if (!it.isFocused) onFocusLost() }
-    )
 }
 
 @Composable
@@ -368,7 +356,7 @@ private fun AddPriceDialog(
         title = { ScaledContent(factory) { Text("Neuer Preis") } },
         text = {
             ScaledContent(factory) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = jahr,
                         onValueChange = { new -> if (new.isEmpty() || new.matches(Regex("^[0-9]{0,4}$"))) jahr = new },

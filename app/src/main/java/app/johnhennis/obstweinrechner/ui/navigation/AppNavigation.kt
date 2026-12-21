@@ -1,14 +1,20 @@
 package app.johnhennis.obstweinrechner.ui.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.EventNote
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Kitchen
@@ -31,10 +37,12 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import app.johnhennis.obstweinrechner.notifications.SCREEN_WINE_ORDER
 import app.johnhennis.obstweinrechner.ui.AppViewModelFactory
@@ -61,6 +69,7 @@ import app.johnhennis.obstweinrechner.ui.winestock.WineStockTrashScreen
 import kotlinx.coroutines.launch
 
 private object Routes {
+    const val HOME = "home"
     const val WEIN = "wein"
     const val WEIN_RECIPES = "wein_recipes"
     const val WEIN_TRASH = "wein_trash"
@@ -81,6 +90,27 @@ private object Routes {
     const val SETTINGS = "settings"
 }
 
+internal data class CellarDestination(val route: String, val label: String, val icon: ImageVector)
+
+private val home = CellarDestination(Routes.HOME, "Übersicht", Icons.Filled.Home)
+private val sections = listOf(
+    "Herstellung" to listOf(
+        CellarDestination(Routes.WEIN, "Wein-Rechner", Icons.Filled.WineBar),
+        CellarDestination(Routes.WEIN_RECIPES, "Rezepte", Icons.AutoMirrored.Filled.MenuBook),
+        CellarDestination(Routes.SCHMALZ, "Schmalz-Rechner", Icons.Filled.Kitchen)
+    ),
+    "Verwaltung" to listOf(
+        CellarDestination(Routes.WINE_STOCK, "Weinbestand", Icons.Filled.Inventory2),
+        CellarDestination(Routes.WEINPROBE, "Weinprobe", Icons.Filled.RateReview),
+        CellarDestination(Routes.WINE_ORDER, "Weinvorbestellung", Icons.AutoMirrored.Filled.EventNote),
+        CellarDestination(Routes.SPONSORS, "Obstsponsoren", Icons.Filled.VolunteerActivism),
+        CellarDestination(Routes.STOCK, "Bestandsliste", Icons.Filled.Inventory),
+        CellarDestination(Routes.SHOPPING, "Einkaufsliste", Icons.Filled.ShoppingCart),
+        CellarDestination(Routes.PRICES, "Preise Obst", Icons.Filled.AttachMoney),
+        CellarDestination(Routes.SETTINGS, "Einstellungen", Icons.Filled.Settings)
+    )
+)
+
 @Composable
 fun AppNavigation(
     factory: AppViewModelFactory,
@@ -88,16 +118,18 @@ fun AppNavigation(
 ) {
     InAppUpdateChecker()
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .statusBarsPadding()
+    ) {
         NoInternetBanner()
 
         val navController = rememberNavController()
+        val navEntry by navController.currentBackStackEntryAsState()
+        val currentRoute = navEntry?.destination?.route
         val drawerState = rememberDrawerState(DrawerValue.Closed)
         val scope = rememberCoroutineScope()
-
-        BackHandler(enabled = drawerState.isOpen) {
-            scope.launch { drawerState.close() }
-        }
 
         // Reagiert, wenn eine Benachrichtigung angetippt wurde (siehe
         // MainActivity) - springt einmalig zum gewuenschten Tab und
@@ -118,6 +150,12 @@ fun AppNavigation(
 
         fun navigateToTopLevel(route: String) {
             scope.launch { drawerState.close() }
+            // Home bleibt im Backstack. restoreState würde hier den zuletzt
+            // gespeicherten Zielbildschirm statt der Übersicht öffnen.
+            if (route == Routes.HOME) {
+                navController.popBackStack(Routes.HOME, inclusive = false, saveState = true)
+                return
+            }
             navController.navigate(route) {
                 popUpTo(navController.graph.findStartDestination().id) {
                     saveState = true
@@ -132,83 +170,44 @@ fun AppNavigation(
             drawerState = drawerState,
             drawerContent = {
                 ModalDrawerSheet {
-                    Spacer(Modifier.height(12.dp))
-                    Text("Menü", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
-                    Spacer(Modifier.height(8.dp))
-                    NavigationDrawerItem(
-                        label = { Text("Wein-Rechner") },
-                        icon = { Icon(Icons.Filled.WineBar, contentDescription = null) },
-                        selected = false,
-                        onClick = { navigateToTopLevel(Routes.WEIN) },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Schmalz-Rechner") },
-                        icon = { Icon(Icons.Filled.Kitchen, contentDescription = null) },
-                        selected = false,
-                        onClick = { navigateToTopLevel(Routes.SCHMALZ) },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Weinbestand") },
-                        icon = { Icon(Icons.Filled.Inventory2, contentDescription = null) },
-                        selected = false,
-                        onClick = { navigateToTopLevel(Routes.WINE_STOCK) },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Weinprobe") },
-                        icon = { Icon(Icons.Filled.RateReview, contentDescription = null) },
-                        selected = false,
-                        onClick = { navigateToTopLevel(Routes.WEINPROBE) },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Weinvorbestellung") },
-                        icon = { Icon(Icons.Filled.EventNote, contentDescription = null) },
-                        selected = false,
-                        onClick = { navigateToTopLevel(Routes.WINE_ORDER) },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Obstsponsoren") },
-                        icon = { Icon(Icons.Filled.VolunteerActivism, contentDescription = null) },
-                        selected = false,
-                        onClick = { navigateToTopLevel(Routes.SPONSORS) },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Bestandsliste") },
-                        icon = { Icon(Icons.Filled.Inventory, contentDescription = null) },
-                        selected = false,
-                        onClick = { navigateToTopLevel(Routes.STOCK) },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Einkaufsliste") },
-                        icon = { Icon(Icons.Filled.ShoppingCart, contentDescription = null) },
-                        selected = false,
-                        onClick = { navigateToTopLevel(Routes.SHOPPING) },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Preise Obst") },
-                        icon = { Icon(Icons.Filled.AttachMoney, contentDescription = null) },
-                        selected = false,
-                        onClick = { navigateToTopLevel(Routes.PRICES) },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Einstellungen") },
-                        icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                        selected = false,
-                        onClick = { navigateToTopLevel(Routes.SETTINGS) },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        Spacer(Modifier.height(12.dp))
+                        Text("Obstwein-Rechner", style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+                        NavigationDrawerItem(
+                            label = { Text(home.label) },
+                            icon = { Icon(home.icon, contentDescription = null) },
+                            selected = currentRoute == home.route,
+                            onClick = { navigateToTopLevel(home.route) },
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+                        sections.forEach { (label, destinations) ->
+                            Text(label, style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 4.dp))
+                            destinations.forEach { destination ->
+                                NavigationDrawerItem(
+                                    label = { Text(destination.label) },
+                                    icon = { Icon(destination.icon, contentDescription = null) },
+                                    selected = currentRoute == destination.route,
+                                    onClick = { navigateToTopLevel(destination.route) },
+                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         ) {
-            NavHost(navController = navController, startDestination = Routes.WEIN) {
+            NavHost(navController = navController, startDestination = Routes.HOME) {
+                composable(Routes.HOME) {
+                    CellarHomeScreen(
+                        destinations = sections.flatMap { it.second },
+                        onOpenMenu = { scope.launch { drawerState.open() } },
+                        onNavigate = { navigateToTopLevel(it) }
+                    )
+                }
                 composable(Routes.WEIN) {
                     CalculatorScreen(
                         factory = factory,
@@ -296,6 +295,11 @@ fun AppNavigation(
                     SettingsScreen(factory = factory, onOpenMenu = { scope.launch { drawerState.open() } })
                 }
             }
+        }
+
+        // Nach dem NavHost registrieren, damit Zurück zuerst das Menü schließt.
+        BackHandler(enabled = drawerState.isOpen) {
+            scope.launch { drawerState.close() }
         }
     }
 }

@@ -8,10 +8,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -40,7 +44,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -62,9 +65,11 @@ import app.johnhennis.obstweinrechner.data.WineOrder
 import app.johnhennis.obstweinrechner.data.WineOrderItem
 import app.johnhennis.obstweinrechner.notifications.parseWannZeitpunkt
 import app.johnhennis.obstweinrechner.ui.AppViewModelFactory
+import app.johnhennis.obstweinrechner.ui.common.CellarTopAppBar
+import app.johnhennis.obstweinrechner.ui.common.QuantityFields
 import app.johnhennis.obstweinrechner.ui.common.ScaledContent
-import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 
 private fun fmtNum(v: Double): String = if (v == 0.0) "" else v.toLong().toString()
 
@@ -130,9 +135,10 @@ fun WineOrderScreen(
     val coroutineScope = rememberCoroutineScope()
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Weinvorbestellung") },
+            CellarTopAppBar(
+                title = "Weinvorbestellung",
                 navigationIcon = {
                     IconButton(onClick = onOpenMenu) {
                         Icon(Icons.Filled.Menu, contentDescription = "Menü")
@@ -150,9 +156,13 @@ fun WineOrderScreen(
         }
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxWidth()) {
-            ReminderPermissionsBanner()
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                Box(Modifier.heightIn(max = maxHeight * 0.45f).verticalScroll(rememberScrollState())) {
+                    ReminderPermissionsBanner()
+                }
+            }
             if (yearGroups.isEmpty()) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Text("Noch keine Vorbestellungen erfasst. Oben rechts mit + eine neue hinzufügen.", style = MaterialTheme.typography.bodyMedium)
                 }
             } else {
@@ -178,11 +188,11 @@ fun WineOrderScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable { expandedYear = if (isExpanded) null else entry.jahr }
-                                            .padding(top = 8.dp, bottom = 4.dp),
+                                            .padding(vertical = 2.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
                                                 if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                                 contentDescription = null
@@ -190,11 +200,12 @@ fun WineOrderScreen(
                                             Text(
                                                 "${entry.jahr} (${entry.count})",
                                                 style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
                                             )
                                         }
-                                        IconButton(onClick = { confirmDeleteYear = entry.jahr }, modifier = Modifier.size(32.dp)) {
-                                            Icon(Icons.Filled.Delete, contentDescription = "Jahr ${entry.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
+                                        IconButton(onClick = { confirmDeleteYear = entry.jahr }, modifier = Modifier.size(48.dp)) {
+                                            Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Jahr ${entry.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
                                         }
                                     }
                                     HorizontalDivider(modifier = Modifier.padding(bottom = 6.dp))
@@ -264,6 +275,7 @@ fun WineOrderScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WineOrderRow(
     factory: AppViewModelFactory,
@@ -299,13 +311,13 @@ private fun WineOrderRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
             .padding(10.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             RowField(wer, { wer = it; userEdited = true }, "Wer", Modifier.weight(1f), onFocus = onFocusGained)
-            IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Filled.Delete, contentDescription = "Bestellung entfernen", modifier = Modifier.size(18.dp))
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Bestellung entfernen", modifier = Modifier.size(18.dp))
             }
         }
 
@@ -324,7 +336,7 @@ private fun WineOrderRow(
                 )
                 IconButton(
                     onClick = { if (positionen.size > 1) { positionen.removeAt(index); userEdited = true } },
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = "Sorte entfernen", modifier = Modifier.size(16.dp))
                 }
@@ -335,36 +347,44 @@ private fun WineOrderRow(
             Text("Sorte hinzufügen", style = MaterialTheme.typography.bodySmall)
         }
 
-        Row(
-            modifier = Modifier.padding(top = 4.dp).fillMaxWidth().clickable { showWannPicker = true },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(
-                if (order.wannZeitpunkt.isBlank()) "Termin wählen" else displayZeitpunkt(order.wannZeitpunkt),
-                style = MaterialTheme.typography.bodyMedium
-            )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(
+                modifier = Modifier.heightIn(min = 48.dp).clickable { showWannPicker = true },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(
+                    if (order.wannZeitpunkt.isBlank()) "Termin wählen" else displayZeitpunkt(order.wannZeitpunkt),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            Row(
+                modifier = Modifier.heightIn(min = 48.dp).clickable {
+                    if (order.wannZeitpunkt.isNotBlank()) showReminders = true
+                },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Filled.Notifications, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(
+                    if (order.wannZeitpunkt.isBlank()) "Erst Termin wählen" else displayErinnerungen(order.erinnerungenStunden),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
-        Row(
-            modifier = Modifier.padding(top = 4.dp).fillMaxWidth().clickable {
-                if (order.wannZeitpunkt.isNotBlank()) showReminders = true
-            },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(Icons.Filled.Notifications, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(
-                if (order.wannZeitpunkt.isBlank()) "Erst Termin wählen" else displayErinnerungen(order.erinnerungenStunden),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Row(modifier = Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = order.abgefuellt, onCheckedChange = { onUpdate(order.copy(wer = wer, positionen = buildPositionen(), abgefuellt = it)) })
-            Text("Abgefüllt", style = MaterialTheme.typography.bodyMedium)
-            Checkbox(checked = order.abgeholt, onCheckedChange = { onUpdate(order.copy(wer = wer, positionen = buildPositionen(), abgeholt = it)) })
-            Text("Abgeholt", style = MaterialTheme.typography.bodyMedium)
+        FlowRow {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = order.abgefuellt, onCheckedChange = { onUpdate(order.copy(wer = wer, positionen = buildPositionen(), abgefuellt = it)) })
+                Text("Abgefüllt", style = MaterialTheme.typography.bodyMedium,
+                    color = if (order.abgefuellt) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = order.abgeholt, onCheckedChange = { onUpdate(order.copy(wer = wer, positionen = buildPositionen(), abgeholt = it)) })
+                Text("Abgeholt", style = MaterialTheme.typography.bodyMedium,
+                    color = if (order.abgeholt) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 
@@ -478,7 +498,7 @@ private fun RemindersDialog(
         title = { ScaledContent(factory) { Text("Erinnerungen") } },
         text = {
             ScaledContent(factory) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Wie viele Stunden vor dem Termin erinnert werden soll. Mehrere Erinnerungen möglich.",
                         style = MaterialTheme.typography.bodySmall,
@@ -493,22 +513,22 @@ private fun RemindersDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(if (hours == 1) "1 Stunde vorher" else "$hours Stunden vorher")
+                                Text(if (hours == 1) "1 Stunde vorher" else "$hours Stunden vorher", modifier = Modifier.weight(1f))
                                 IconButton(onClick = { reminders = reminders - hours }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = "Entfernen")
+                                    Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Entfernen")
                                 }
                             }
                         }
                     }
                     HorizontalDivider()
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         androidx.compose.material3.OutlinedTextField(
                             value = newHours,
                             onValueChange = { new -> if (new.isEmpty() || new.matches(Regex("^[0-9]{0,2}$"))) newHours = new },
                             label = { Text("Std. vorher (1-24)") },
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                             singleLine = true,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth()
                         )
                         TextButton(onClick = {
                             val h = newHours.toIntOrNull()
@@ -565,19 +585,24 @@ private fun AddWineOrderDialog(
                     androidx.compose.material3.OutlinedTextField(value = wer, onValueChange = { wer = it }, label = { Text("Wer") }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
                     positionen.forEachIndexed { index, (sorte, mengeText) ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.OutlinedTextField(
-                                value = sorte, onValueChange = { positionen[index] = it to mengeText },
-                                label = { Text("Sorte") }, singleLine = true, modifier = Modifier.weight(1.3f)
-                            )
-                            androidx.compose.material3.OutlinedTextField(
-                                value = mengeText,
-                                onValueChange = { new -> if (new.isEmpty() || new.matches(Regex("^[0-9]*$"))) positionen[index] = sorte to new },
-                                label = { Text("Menge") },
-                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                                singleLine = true, modifier = Modifier.weight(0.8f)
-                            )
-                            IconButton(onClick = { if (positionen.size > 1) positionen.removeAt(index) }, modifier = Modifier.size(28.dp)) {
+                        QuantityFields(
+                            name = { field ->
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = sorte, onValueChange = { positionen[index] = it to mengeText },
+                                    label = { Text("Sorte") }, singleLine = true, modifier = field
+                                )
+                            },
+                            quantity = { field ->
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = mengeText,
+                                    onValueChange = { new -> if (new.isEmpty() || new.matches(Regex("^[0-9]*$"))) positionen[index] = sorte to new },
+                                    label = { Text("Menge") },
+                                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                                    singleLine = true, modifier = field
+                                )
+                            }
+                        ) {
+                            IconButton(onClick = { if (positionen.size > 1) positionen.removeAt(index) }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Filled.Close, contentDescription = "Sorte entfernen", modifier = Modifier.size(16.dp))
                             }
                         }
@@ -588,7 +613,7 @@ private fun AddWineOrderDialog(
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth().clickable { showWannPicker = true },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { showWannPicker = true },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -596,7 +621,7 @@ private fun AddWineOrderDialog(
                         Text(if (wannZeitpunkt.isBlank()) "Termin wählen (optional)" else displayZeitpunkt(wannZeitpunkt))
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth().clickable { if (wannZeitpunkt.isNotBlank()) showReminders = true },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { if (wannZeitpunkt.isNotBlank()) showReminders = true },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
