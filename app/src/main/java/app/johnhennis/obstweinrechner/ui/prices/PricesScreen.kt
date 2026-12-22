@@ -91,19 +91,19 @@ fun PricesScreen(
         }
     }
 
-    // Sortiert die Zeilen innerhalb jedes Jahres (die Jahres-Gruppierung
-    // selbst bleibt unangetastet) - Preis als echte Zahl, Rest als Text.
-    val sortedYearGroups = remember(yearGroups, sortColumn, sortDirection) {
-        yearGroups.map { group ->
-            val sorted = when (sortColumn) {
-                SortColumn.FRUCHT -> group.rows.sortedBy { it.price.fruchtart.lowercase() }
-                SortColumn.DATUM -> group.rows.sortedBy { it.price.datum.lowercase() }
-                SortColumn.PREIS -> group.rows.sortedBy { it.price.preis }
-                SortColumn.QUELLE -> group.rows.sortedBy { it.price.quelle.lowercase() }
-                null -> group.rows
-            }
-            group.copy(rows = if (sortDirection == SortDirection.DESC) sorted.reversed() else sorted)
+    val expandedGroup = remember(yearGroups, expandedYear) {
+        yearGroups.firstOrNull { it.jahr == expandedYear }
+    }
+    val sortedRows = remember(expandedGroup, sortColumn, sortDirection) {
+        val rows = expandedGroup?.rows.orEmpty()
+        val sorted = when (sortColumn) {
+            SortColumn.FRUCHT -> rows.sortedBy { it.price.fruchtart.lowercase() }
+            SortColumn.DATUM -> rows.sortedBy { it.price.datum.lowercase() }
+            SortColumn.PREIS -> rows.sortedBy { it.price.preis }
+            SortColumn.QUELLE -> rows.sortedBy { it.price.quelle.lowercase() }
+            null -> rows
         }
+        if (sortDirection == SortDirection.DESC) sorted.asReversed() else sorted
     }
 
     val tableScroll = rememberScrollState()
@@ -128,7 +128,7 @@ fun PricesScreen(
             )
         }
     ) { padding ->
-        if (sortedYearGroups.isEmpty()) {
+        if (yearGroups.isEmpty()) {
             Column(modifier = Modifier.padding(padding).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text("Noch keine Preise erfasst. Oben rechts mit + einen Preis hinzufügen.", style = MaterialTheme.typography.bodyMedium)
             }
@@ -137,7 +137,7 @@ fun PricesScreen(
                 modifier = Modifier.padding(padding).padding(horizontal = 12.dp).fillMaxWidth().imePadding(),
                 contentPadding = PaddingValues(vertical = 8.dp)
             ) {
-                sortedYearGroups.forEach { group ->
+                yearGroups.forEach { group ->
                     val isExpanded = group.jahr == expandedYear
                     item(key = "header_${group.jahr}") {
                         Row(
@@ -188,7 +188,7 @@ fun PricesScreen(
                                 Spacer(Modifier.width(DELETE_WIDTH))
                             }
                         }
-                        items(group.rows, key = { it.price.id }) { row ->
+                        items(sortedRows, key = { it.price.id }) { row ->
                             PriceRow(
                                 tableScroll = tableScroll,
                                 row = row,

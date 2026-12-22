@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.johnhennis.obstweinrechner.data.FruitPrice
 import app.johnhennis.obstweinrechner.data.FruitPriceRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -21,7 +23,20 @@ data class YearGroup(
     val rows: List<PriceRow>
 )
 
-private fun matchKey(fruchtart: String) = fruchtart.trim().lowercase()
+internal fun groupPricesWithPreviousYear(prices: List<FruitPrice>): List<YearGroup> {
+    val latestPrices = HashMap<String, Double>()
+    return prices.groupBy { it.jahr }.toSortedMap().map { (year, entries) ->
+        val pricesThisYear = HashMap<String, Double>()
+        val rows = entries.map { price ->
+            val fruit = price.fruchtart.trim().lowercase()
+            // Bei mehreren Einträgen desselben Jahres zählt der erste in der Datenreihenfolge.
+            pricesThisYear.putIfAbsent(fruit, price.preis)
+            PriceRow(price, latestPrices[fruit])
+        }.sortedBy { it.price.fruchtart }
+        latestPrices.putAll(pricesThisYear)
+        YearGroup(year, rows)
+    }.asReversed()
+}
 
 class PricesViewModel(
     private val repository: FruitPriceRepository
@@ -29,27 +44,12 @@ class PricesViewModel(
 
     val currentYear: Int = Year.now().value
 
-    val yearGroups: StateFlow<List<YearGroup>> = repository.allPrices.map { prices ->
-        val byFruchtart = prices.groupBy { matchKey(it.fruchtart) }
-        prices
-            .groupBy { it.jahr }
-            .toSortedMap(compareByDescending { it })
-            .map { (jahr, entries) ->
-                val rows = entries.sortedBy { it.fruchtart }.map { price ->
-                    // Zeigt jetzt bei JEDER Position in JEDEM Jahr den Preis aus dem
-                    // naechsten fruehreren Jahr fuer dieselbe Fruchtart, nicht nur
-                    // beim echten Kalender-Jahr.
-                    val vorjahr = byFruchtart[matchKey(price.fruchtart)]
-                        ?.filter { it.jahr < jahr }
-                        ?.maxByOrNull { it.jahr }
-                        ?.preis
-                    PriceRow(price = price, vorjahresPreis = vorjahr)
-                }
-                YearGroup(jahr = jahr, rows = rows)
-            }
-    }.stateIn(
-        scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = emptyList()
-    )
+    val yearGroups: StateFlow<List<YearGroup>> = repository.allPrices
+        .map(::groupPricesWithPreviousYear)
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = emptyList()
+        )
 
     val trashedByYear: StateFlow<List<YearGroup>> = repository.trashedPrices.map { prices ->
         prices.groupBy { it.jahr }

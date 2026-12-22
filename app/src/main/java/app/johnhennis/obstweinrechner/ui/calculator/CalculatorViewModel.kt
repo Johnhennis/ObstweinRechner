@@ -15,8 +15,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+private val quantityPattern = Regex("^[0-9]*[.,]?[0-9]*$")
 
 enum class InputMode { LITER, FRUCHT_KG }
 
@@ -45,21 +48,14 @@ class CalculatorViewModel(
     // sofort wieder unverändert zurückgespeichert wird.
     private var applyingSession = false
 
-    val uiState: StateFlow<CalculatorUiState> = combine(
-        repository.allRecipes,
-        selectedRecipeId,
-        mode,
-        literText,
-        fruchtKgText,
-        notiz
-    ) { values ->
-        val recipes = values[0] as List<FruitRecipe>
-        val selectedId = values[1] as String?
-        val currentMode = values[2] as InputMode
-        val lText = values[3] as String
-        val kgText = values[4] as String
-        val notizText = values[5] as String
+    // Erstrezept und Rechner verwenden denselben Firestore-Datenstrom.
+    private val recipes = repository.allRecipes.stateIn(
+        viewModelScope, SharingStarted.Eagerly, emptyList()
+    )
 
+    private val calculation = combine(
+        recipes, selectedRecipeId, mode, literText, fruchtKgText
+    ) { recipes, selectedId, currentMode, lText, kgText ->
         val selected = recipes.firstOrNull { it.id == selectedId } ?: recipes.firstOrNull()
 
         val result = selected?.let { recipe ->
@@ -80,9 +76,12 @@ class CalculatorViewModel(
             mode = currentMode,
             literText = lText,
             fruchtKgText = kgText,
-            notiz = notizText,
             result = result
         )
+    }
+
+    val uiState: StateFlow<CalculatorUiState> = combine(calculation, notiz) { state, note ->
+        state.copy(notiz = note)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -91,11 +90,8 @@ class CalculatorViewModel(
 
     init {
         viewModelScope.launch {
-            repository.allRecipes.collect { recipes ->
-                if (selectedRecipeId.value == null) {
-                    recipes.firstOrNull()?.let { onRecipeSelected(it) }
-                }
-            }
+            val first = recipes.first { it.isNotEmpty() }.first()
+            if (selectedRecipeId.value == null) onRecipeSelected(first)
         }
 
         viewModelScope.launch {
@@ -126,13 +122,13 @@ class CalculatorViewModel(
     }
 
     fun onLiterChanged(text: String) {
-        if (text.isEmpty() || text.matches(Regex("^[0-9]*[.,]?[0-9]*$"))) {
+        if (text.isEmpty() || text.matches(quantityPattern)) {
             literText.value = text
         }
     }
 
     fun onFruchtKgChanged(text: String) {
-        if (text.isEmpty() || text.matches(Regex("^[0-9]*[.,]?[0-9]*$"))) {
+        if (text.isEmpty() || text.matches(quantityPattern)) {
             fruchtKgText.value = text
         }
     }
