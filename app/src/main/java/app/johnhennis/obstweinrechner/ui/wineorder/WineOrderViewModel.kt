@@ -8,12 +8,15 @@ import app.johnhennis.obstweinrechner.data.WineOrderItem
 import app.johnhennis.obstweinrechner.data.WineOrderRepository
 import app.johnhennis.obstweinrechner.notifications.cancelAllPossibleReminders
 import app.johnhennis.obstweinrechner.notifications.scheduleReminders
+import app.johnhennis.obstweinrechner.ui.common.DebouncedEdits
+import java.time.Year
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.Year
 
 data class WineOrderYearGroup(
     val jahr: Int,
@@ -24,13 +27,15 @@ class WineOrderViewModel(
     private val repository: WineOrderRepository
 ) : ViewModel() {
 
+    private val edits = DebouncedEdits<WineOrder>(viewModelScope) { it.id }
+
     val currentYear: Int = Year.now().value
 
     val yearGroups: StateFlow<List<WineOrderYearGroup>> = repository.allOrders.map { orders ->
         orders.groupBy { it.jahr }
             .toSortedMap(compareByDescending { it })
             .map { (jahr, list) -> WineOrderYearGroup(jahr = jahr, orders = list.sortedBy { it.wer }) }
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = emptyList()
     )
 
@@ -38,7 +43,7 @@ class WineOrderViewModel(
         orders.groupBy { it.jahr }
             .toSortedMap(compareByDescending { it })
             .map { (jahr, list) -> WineOrderYearGroup(jahr = jahr, orders = list.sortedBy { it.wer }) }
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = emptyList()
     )
 
@@ -56,7 +61,18 @@ class WineOrderViewModel(
         }
     }
 
+    internal fun pendingEdit(order: WineOrder): WineOrder = edits.current(order)
+
+    fun editOrder(context: Context, order: WineOrder) {
+        val appContext = context.applicationContext
+        edits.submit(order) { updated ->
+            repository.update(updated)
+            scheduleReminders(appContext, updated)
+        }
+    }
+
     fun updateOrder(context: Context, order: WineOrder) {
+        edits.cancel(order.id)
         viewModelScope.launch {
             repository.update(order)
             scheduleReminders(context, order)
@@ -64,6 +80,7 @@ class WineOrderViewModel(
     }
 
     fun deleteOrder(context: Context, order: WineOrder) {
+        edits.cancel(order.id)
         viewModelScope.launch {
             cancelAllPossibleReminders(context, order.id)
             repository.moveToTrash(order)
@@ -71,6 +88,7 @@ class WineOrderViewModel(
     }
 
     fun deleteYear(context: Context, jahr: Int) {
+        edits.cancelMatching { it.jahr == jahr }
         viewModelScope.launch {
             yearGroups.value.find { it.jahr == jahr }?.orders?.forEach { cancelAllPossibleReminders(context, it.id) }
             repository.moveYearToTrash(jahr)

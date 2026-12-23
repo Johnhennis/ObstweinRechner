@@ -1,9 +1,7 @@
 package app.johnhennis.obstweinrechner.ui.common
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,7 +46,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -151,26 +147,6 @@ internal fun TrashActions(
         TextButton(onClick = onDelete) {
             Text("Endgültig löschen", color = MaterialTheme.colorScheme.error)
         }
-    }
-}
-
-// Unterhalb der Mindestbreite verschieben sich Kopf und Eingabezeilen gemeinsam.
-@Composable
-internal fun TableRow(
-    scroll: ScrollState,
-    minWidth: Dp,
-    header: Boolean = false,
-    content: @Composable RowScope.() -> Unit
-) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val width = maxOf(maxWidth, minWidth * LocalDensity.current.fontScale.coerceAtLeast(1f))
-        val row = Modifier.horizontalScroll(scroll).width(width)
-        Row(
-            modifier = if (header) row.tableHeader() else row.padding(vertical = 3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content
-        )
     }
 }
 

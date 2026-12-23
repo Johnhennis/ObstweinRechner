@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -50,14 +50,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -66,10 +65,12 @@ import app.johnhennis.obstweinrechner.data.WineOrderItem
 import app.johnhennis.obstweinrechner.notifications.parseWannZeitpunkt
 import app.johnhennis.obstweinrechner.ui.AppViewModelFactory
 import app.johnhennis.obstweinrechner.ui.common.CellarTopAppBar
+import app.johnhennis.obstweinrechner.ui.common.InlineListEditor
+import app.johnhennis.obstweinrechner.ui.common.InlineListField
 import app.johnhennis.obstweinrechner.ui.common.QuantityFields
 import app.johnhennis.obstweinrechner.ui.common.ScaledContent
+import app.johnhennis.obstweinrechner.ui.common.rememberInlineListEditor
 import java.time.format.DateTimeFormatter
-import kotlinx.coroutines.launch
 
 private fun fmtNum(v: Double): String = if (v == 0.0) "" else v.toLong().toString()
 
@@ -85,11 +86,6 @@ private fun displayErinnerungen(stunden: List<Int>): String {
 
 private fun sortenSummary(order: WineOrder): String =
     order.positionen.joinToString(", ") { it.sorte }.ifBlank { "–" }
-
-private sealed class WineOrderListEntry {
-    data class YearHeader(val jahr: Int, val count: Int) : WineOrderListEntry()
-    data class Row(val order: WineOrder) : WineOrderListEntry()
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -121,18 +117,8 @@ fun WineOrderScreen(
         if (yearGroups.isNotEmpty()) viewModel.rescheduleAllPending(context)
     }
 
-    val flatList = remember(yearGroups, expandedYear) {
-        buildList {
-            yearGroups.forEach { group ->
-                add(WineOrderListEntry.YearHeader(group.jahr, group.orders.size))
-                if (group.jahr == expandedYear) {
-                    group.orders.forEach { add(WineOrderListEntry.Row(it)) }
-                }
-            }
-        }
-    }
     val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
+    val editor = rememberInlineListEditor(listState)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -171,55 +157,47 @@ fun WineOrderScreen(
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp).fillMaxWidth().imePadding(),
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
-                    itemsIndexed(
-                        flatList,
-                        key = { _, entry ->
-                            when (entry) {
-                                is WineOrderListEntry.YearHeader -> "header_${entry.jahr}"
-                                is WineOrderListEntry.Row -> entry.order.id
+                    yearGroups.forEach { group ->
+                        val isExpanded = group.jahr == expandedYear
+                        item(key = "header_${group.jahr}", contentType = "header") {
+                            Column {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { editor.close(); expandedYear = if (isExpanded) null else group.jahr }
+                                        .padding(vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                            contentDescription = null
+                                        )
+                                        Text(
+                                            "${group.jahr} (${group.orders.size})",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    IconButton(onClick = { confirmDeleteYear = group.jahr }, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Jahr ${group.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                HorizontalDivider(modifier = Modifier.padding(bottom = 6.dp))
                             }
                         }
-                    ) { index, entry ->
-                        when (entry) {
-                            is WineOrderListEntry.YearHeader -> {
-                                val isExpanded = entry.jahr == expandedYear
-                                Column {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { expandedYear = if (isExpanded) null else entry.jahr }
-                                            .padding(vertical = 2.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                                contentDescription = null
-                                            )
-                                            Text(
-                                                "${entry.jahr} (${entry.count})",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        IconButton(onClick = { confirmDeleteYear = entry.jahr }, modifier = Modifier.size(48.dp)) {
-                                            Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Jahr ${entry.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
-                                        }
-                                    }
-                                    HorizontalDivider(modifier = Modifier.padding(bottom = 6.dp))
-                                }
-                            }
-                            is WineOrderListEntry.Row -> {
+                        if (isExpanded) {
+                            items(group.orders, key = { "row_${it.id}" }, contentType = { "row" }) { item ->
                                 WineOrderRow(
                                     factory = factory,
-                                    order = entry.order,
-                                    onUpdate = { viewModel.updateOrder(context, it) },
-                                    onDelete = { confirmDeleteOrder = entry.order },
-                                    onFocusGained = {
-                                        coroutineScope.launch { listState.animateScrollToItem(index) }
-                                    }
+                                    editor = editor,
+                                    order = item,
+                                    pendingEdit = { viewModel.pendingEdit(item) },
+                                    onUpdate = { viewModel.editOrder(context, it) },
+                                    onUpdateImmediately = { viewModel.updateOrder(context, it) },
+                                    onDelete = { confirmDeleteOrder = item }
                                 )
                             }
                         }
@@ -279,19 +257,22 @@ fun WineOrderScreen(
 @Composable
 private fun WineOrderRow(
     factory: AppViewModelFactory,
+    editor: InlineListEditor,
     order: WineOrder,
+    pendingEdit: () -> WineOrder,
     onUpdate: (WineOrder) -> Unit,
-    onDelete: () -> Unit,
-    onFocusGained: () -> Unit
+    onUpdateImmediately: (WineOrder) -> Unit,
+    onDelete: () -> Unit
 ) {
-    var wer by remember(order.id) { mutableStateOf(order.wer) }
-    val positionen = remember(order.id) {
+    val initial = remember(order) { pendingEdit() }
+    val rowKey = "row_${order.id}"
+    var wer by remember(order.id, initial.wer) { mutableStateOf(initial.wer) }
+    val positionen = remember(order.id, initial.positionen) {
         androidx.compose.runtime.mutableStateListOf<Pair<String, String>>().apply {
-            if (order.positionen.isEmpty()) add("" to "")
-            else order.positionen.forEach { add(it.sorte to fmtNum(it.menge)) }
+            if (initial.positionen.isEmpty()) add("" to "")
+            else initial.positionen.forEach { add(it.sorte to fmtNum(it.menge)) }
         }
     }
-    var userEdited by remember(order.id) { mutableStateOf(false) }
     var showWannPicker by remember { mutableStateOf(false) }
     var showReminders by remember { mutableStateOf(false) }
 
@@ -300,11 +281,8 @@ private fun WineOrderRow(
         else WineOrderItem(sorte = sorte, menge = mengeText.toIntOrNull()?.toDouble() ?: 0.0)
     }
 
-    LaunchedEffect(wer, positionen.toList()) {
-        if (userEdited) {
-            kotlinx.coroutines.delay(500)
-            onUpdate(order.copy(wer = wer, positionen = buildPositionen()))
-        }
+    fun saveDraft() {
+        onUpdate(order.copy(wer = wer, positionen = buildPositionen()))
     }
 
     Column(
@@ -315,7 +293,7 @@ private fun WineOrderRow(
             .padding(10.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            RowField(wer, { wer = it; userEdited = true }, "Wer", Modifier.weight(1f), onFocus = onFocusGained)
+            InlineListField(editor, rowKey, "Wer", wer, { wer = it; saveDraft() }, Modifier.weight(1f), showLabel = true)
             IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Bestellung entfernen", modifier = Modifier.size(18.dp))
             }
@@ -327,22 +305,32 @@ private fun WineOrderRow(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                RowField(sorte, { positionen[index] = it to mengeText; userEdited = true }, "Sorte", Modifier.weight(1.3f), onFocus = onFocusGained)
-                RowField(
-                    mengeText,
-                    { new -> if (new.isEmpty() || new.matches(Regex("^[0-9]*$"))) { positionen[index] = sorte to new; userEdited = true } },
-                    "Menge", Modifier.weight(0.8f),
-                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, onFocus = onFocusGained
+                InlineListField(
+                    editor, rowKey, "Sorte", sorte, { positionen[index] = it to mengeText; saveDraft() },
+                    Modifier.weight(1.3f), fieldKey = "sorte_$index", showLabel = true
+                )
+                InlineListField(
+                    editor, rowKey, "Menge", mengeText,
+                    { new -> if (new.isEmpty() || new.matches(Regex("^[0-9]*$"))) { positionen[index] = sorte to new; saveDraft() } },
+                    Modifier.weight(0.8f),
+                    fieldKey = "menge_$index",
+                    keyboardType = KeyboardType.Number, showLabel = true
                 )
                 IconButton(
-                    onClick = { if (positionen.size > 1) { positionen.removeAt(index); userEdited = true } },
+                    onClick = {
+                        if (positionen.size > 1) {
+                            editor.close()
+                            positionen.removeAt(index)
+                            saveDraft()
+                        }
+                    },
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = "Sorte entfernen", modifier = Modifier.size(16.dp))
                 }
             }
         }
-        TextButton(onClick = { positionen.add("" to ""); userEdited = true }, modifier = Modifier.padding(top = 2.dp)) {
+        TextButton(onClick = { positionen.add("" to ""); saveDraft() }, modifier = Modifier.padding(top = 2.dp)) {
             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
             Text("Sorte hinzufügen", style = MaterialTheme.typography.bodySmall)
         }
@@ -376,12 +364,12 @@ private fun WineOrderRow(
         }
         FlowRow {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = order.abgefuellt, onCheckedChange = { onUpdate(order.copy(wer = wer, positionen = buildPositionen(), abgefuellt = it)) })
+                Checkbox(checked = order.abgefuellt, onCheckedChange = { onUpdateImmediately(order.copy(wer = wer, positionen = buildPositionen(), abgefuellt = it)) })
                 Text("Abgefüllt", style = MaterialTheme.typography.bodyMedium,
                     color = if (order.abgefuellt) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = order.abgeholt, onCheckedChange = { onUpdate(order.copy(wer = wer, positionen = buildPositionen(), abgeholt = it)) })
+                Checkbox(checked = order.abgeholt, onCheckedChange = { onUpdateImmediately(order.copy(wer = wer, positionen = buildPositionen(), abgeholt = it)) })
                 Text("Abgeholt", style = MaterialTheme.typography.bodyMedium,
                     color = if (order.abgeholt) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -392,7 +380,7 @@ private fun WineOrderRow(
         WannPicker(
             initial = order.wannZeitpunkt,
             onDismiss = { showWannPicker = false },
-            onConfirm = { iso -> onUpdate(order.copy(wer = wer, positionen = buildPositionen(), wannZeitpunkt = iso)); showWannPicker = false }
+            onConfirm = { iso -> onUpdateImmediately(order.copy(wer = wer, positionen = buildPositionen(), wannZeitpunkt = iso)); showWannPicker = false }
         )
     }
 
@@ -400,30 +388,10 @@ private fun WineOrderRow(
         RemindersDialog(
             factory = factory,
             current = order.erinnerungenStunden,
-            onSave = { list -> onUpdate(order.copy(wer = wer, positionen = buildPositionen(), erinnerungenStunden = list)); showReminders = false },
+            onSave = { list -> onUpdateImmediately(order.copy(wer = wer, positionen = buildPositionen(), erinnerungenStunden = list)); showReminders = false },
             onDismiss = { showReminders = false }
         )
     }
-}
-
-@Composable
-private fun RowField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    modifier: Modifier = Modifier,
-    keyboardType: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
-    onFocus: () -> Unit = {}
-) {
-    androidx.compose.material3.OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-        textStyle = MaterialTheme.typography.bodySmall,
-        singleLine = true,
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = keyboardType),
-        modifier = modifier.onFocusChanged { if (it.isFocused) onFocus() }
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

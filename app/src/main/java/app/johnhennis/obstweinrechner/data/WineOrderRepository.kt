@@ -3,10 +3,8 @@ package app.johnhennis.obstweinrechner.data
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
@@ -14,18 +12,10 @@ class WineOrderRepository(private val firestore: FirebaseFirestore) {
 
     private val collection = firestore.collection("wineOrders")
 
-    private val allDocuments: Flow<List<WineOrder>> = callbackFlow {
-        val listener = collection.addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                trySend(emptyList())
-                return@addSnapshotListener
-            }
-            val orders = snapshot?.documents?.mapNotNull { doc ->
-                doc.toObject(WineOrder::class.java)?.copy(id = doc.id)
-            } ?: emptyList()
-            trySend(orders)
-        }
-        awaitClose { listener.remove() }
+    private val allDocuments: Flow<List<WineOrder>> = collection.observeSnapshots { snapshot ->
+        snapshot?.documents?.mapNotNull { doc ->
+            doc.toObject(WineOrder::class.java)?.copy(id = doc.id)
+        } ?: emptyList()
     }
 
     val allOrders: Flow<List<WineOrder>> = allDocuments.map { list -> list.filter { !it.geloescht } }

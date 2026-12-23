@@ -4,12 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.johnhennis.obstweinrechner.data.StockItem
 import app.johnhennis.obstweinrechner.data.StockItemRepository
+import app.johnhennis.obstweinrechner.ui.common.DebouncedEdits
+import java.time.Year
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.Year
 
 data class StockYearGroup(
     val jahr: Int,
@@ -20,13 +23,15 @@ class StockViewModel(
     private val repository: StockItemRepository
 ) : ViewModel() {
 
+    private val edits = DebouncedEdits<StockItem>(viewModelScope) { it.id }
+
     val currentYear: Int = Year.now().value
 
     val yearGroups: StateFlow<List<StockYearGroup>> = repository.allItems.map { items ->
         items.groupBy { it.jahr }
             .toSortedMap(compareByDescending { it })
             .map { (jahr, list) -> StockYearGroup(jahr = jahr, items = list.sortedBy { it.art }) }
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = emptyList()
     )
 
@@ -34,7 +39,7 @@ class StockViewModel(
         items.groupBy { it.jahr }
             .toSortedMap(compareByDescending { it })
             .map { (jahr, list) -> StockYearGroup(jahr = jahr, items = list.sortedBy { it.art }) }
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = emptyList()
     )
 
@@ -46,15 +51,19 @@ class StockViewModel(
         }
     }
 
+    internal fun pendingEdit(item: StockItem): StockItem = edits.current(item)
+
     fun updateItem(item: StockItem) {
-        viewModelScope.launch { repository.update(item) }
+        edits.submit(item, repository::update)
     }
 
     fun deleteItem(item: StockItem) {
+        edits.cancel(item.id)
         viewModelScope.launch { repository.moveToTrash(item) }
     }
 
     fun deleteYear(jahr: Int) {
+        edits.cancelMatching { it.jahr == jahr }
         viewModelScope.launch { repository.moveYearToTrash(jahr) }
     }
 

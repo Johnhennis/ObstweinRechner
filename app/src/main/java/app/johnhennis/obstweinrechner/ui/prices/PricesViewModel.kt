@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.johnhennis.obstweinrechner.data.FruitPrice
 import app.johnhennis.obstweinrechner.data.FruitPriceRepository
+import app.johnhennis.obstweinrechner.ui.common.DebouncedEdits
+import java.time.Year
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -11,7 +13,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.Year
 
 data class PriceRow(
     val price: FruitPrice,
@@ -42,6 +43,8 @@ class PricesViewModel(
     private val repository: FruitPriceRepository
 ) : ViewModel() {
 
+    private val edits = DebouncedEdits<FruitPrice>(viewModelScope) { it.id }
+
     val currentYear: Int = Year.now().value
 
     val yearGroups: StateFlow<List<YearGroup>> = repository.allPrices
@@ -55,7 +58,7 @@ class PricesViewModel(
         prices.groupBy { it.jahr }
             .toSortedMap(compareByDescending { it })
             .map { (jahr, entries) -> YearGroup(jahr = jahr, rows = entries.sortedBy { it.fruchtart }.map { PriceRow(it) }) }
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = emptyList()
     )
 
@@ -65,15 +68,19 @@ class PricesViewModel(
         }
     }
 
+    internal fun pendingEdit(price: FruitPrice): FruitPrice = edits.current(price)
+
     fun updateEntry(price: FruitPrice) {
-        viewModelScope.launch { repository.update(price) }
+        edits.submit(price, repository::update)
     }
 
     fun deleteEntry(price: FruitPrice) {
+        edits.cancel(price.id)
         viewModelScope.launch { repository.moveToTrash(price) }
     }
 
     fun deleteYear(jahr: Int) {
+        edits.cancelMatching { it.jahr == jahr }
         viewModelScope.launch { repository.moveYearToTrash(jahr) }
     }
 

@@ -1,5 +1,8 @@
 package app.johnhennis.obstweinrechner.ui.settings
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -96,80 +99,84 @@ fun SettingsScreen(
             )
         }
     ) { padding ->
-        Column(
-            modifier = Modifier.padding(padding).padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().verticalScroll(rememberScrollState()),
+        LazyColumn(
+            modifier = Modifier.padding(padding).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                versionLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            item(key = "settings") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        versionLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
-            HorizontalDivider()
+                    HorizontalDivider()
 
-            Text("Darstellung", style = MaterialTheme.typography.titleMedium)
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = themeMode == ThemeMode.LIGHT,
-                    onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3)
-                ) { Text("Hell") }
-                SegmentedButton(
-                    selected = themeMode == ThemeMode.DARK,
-                    onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3)
-                ) { Text("Dunkel") }
-                SegmentedButton(
-                    selected = themeMode == ThemeMode.SYSTEM,
-                    onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3)
-                ) { Text("System") }
-            }
+                    Text("Darstellung", style = MaterialTheme.typography.titleMedium)
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = themeMode == ThemeMode.LIGHT,
+                            onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3)
+                        ) { Text("Hell") }
+                        SegmentedButton(
+                            selected = themeMode == ThemeMode.DARK,
+                            onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3)
+                        ) { Text("Dunkel") }
+                        SegmentedButton(
+                            selected = themeMode == ThemeMode.SYSTEM,
+                            onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3)
+                        ) { Text("System") }
+                    }
 
-            HorizontalDivider()
+                    HorizontalDivider()
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Schriftgröße", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("${(sliderPosition * 100).roundToInt()} %", style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary)
-            }
-            Text(
-                "Gilt nur auf diesem Gerät und wirkt sich auf die gesamte App aus.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Schriftgröße", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        Text("${(sliderPosition * 100).roundToInt()} %", style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(
+                        "Gilt nur auf diesem Gerät und wirkt sich auf die gesamte App aus.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
-            Slider(
-                value = sliderPosition,
-                onValueChange = { sliderPosition = it },
-                onValueChangeFinished = { viewModel.setFontScale(sliderPosition) },
-                valueRange = 0.8f..2.0f
-            )
+                    Slider(
+                        value = sliderPosition,
+                        onValueChange = { sliderPosition = it },
+                        onValueChangeFinished = { viewModel.setFontScale(sliderPosition) },
+                        valueRange = 0.8f..2.0f
+                    )
 
-            Text("Beispieltext in aktueller Größe", style = MaterialTheme.typography.bodyLarge)
+                    Text("Beispieltext in aktueller Größe", style = MaterialTheme.typography.bodyLarge)
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Informationen", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                IconButton(onClick = { showAddInfo = true }) {
-                    Icon(Icons.Filled.Add, contentDescription = "Eintrag hinzufügen")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Informationen", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { showAddInfo = true }) {
+                            Icon(Icons.Filled.Add, contentDescription = "Eintrag hinzufügen")
+                        }
+                    }
                 }
             }
 
             if (infoEntries.isEmpty()) {
-                Text(
-                    "Noch keine Einträge.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                item(key = "empty") {
+                    Text("Noch keine Einträge.", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             } else {
-                infoEntries.forEach { entry ->
+                items(infoEntries, key = { "active_${it.id}" }, contentType = { "info" }) { entry ->
                     CellarCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.padding(12.dp).fillMaxWidth(),
@@ -185,18 +192,24 @@ fun SettingsScreen(
                 }
             }
 
-            TextButton(onClick = { showTrash = !showTrash }) {
-                Text(if (showTrash) "Papierkorb ausblenden" else "Papierkorb (${trashedInfoEntries.size})")
+            item(key = "trash_action") {
+                TextButton(onClick = { showTrash = !showTrash }) {
+                    Text(if (showTrash) "Papierkorb ausblenden" else "Papierkorb (${trashedInfoEntries.size})")
+                }
             }
 
             if (showTrash) {
                 if (trashedInfoEntries.isEmpty()) {
-                    Text("Der Papierkorb ist leer.", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    TextButton(onClick = { viewModel.emptyInfoTrash() }) {
-                        Text("Papierkorb leeren", color = MaterialTheme.colorScheme.error)
+                    item(key = "trash_empty") {
+                        Text("Der Papierkorb ist leer.", style = MaterialTheme.typography.bodySmall)
                     }
-                    trashedInfoEntries.forEach { entry ->
+                } else {
+                    item(key = "trash_clear") {
+                        TextButton(onClick = { viewModel.emptyInfoTrash() }) {
+                            Text("Papierkorb leeren", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    items(trashedInfoEntries, key = { "trash_${it.id}" }, contentType = { "trash" }) { entry ->
                         CellarCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(entry.text, style = MaterialTheme.typography.bodyMedium)

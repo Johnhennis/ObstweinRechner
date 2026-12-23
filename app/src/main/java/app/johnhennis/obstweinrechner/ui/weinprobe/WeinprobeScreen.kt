@@ -1,8 +1,8 @@
 package app.johnhennis.obstweinrechner.ui.weinprobe
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -35,30 +35,31 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.johnhennis.obstweinrechner.data.WeinprobeEntry
 import app.johnhennis.obstweinrechner.ui.AppViewModelFactory
 import app.johnhennis.obstweinrechner.ui.common.CellarTopAppBar
+import app.johnhennis.obstweinrechner.ui.common.InlineListEditor
+import app.johnhennis.obstweinrechner.ui.common.InlineListField
+import app.johnhennis.obstweinrechner.ui.common.ListTableLayout
+import app.johnhennis.obstweinrechner.ui.common.ListTableRow
 import app.johnhennis.obstweinrechner.ui.common.ScaledContent
-import app.johnhennis.obstweinrechner.ui.common.TableField
-import app.johnhennis.obstweinrechner.ui.common.TableRow
+import app.johnhennis.obstweinrechner.ui.common.listTableLayout
+import app.johnhennis.obstweinrechner.ui.common.rememberInlineListEditor
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 private val TABLE_WIDTH = 270.dp
 private val DELETE_WIDTH = 48.dp
@@ -67,11 +68,6 @@ private fun displayDate(iso: String): String = try {
     java.time.LocalDate.parse(iso).format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
 } catch (e: Exception) {
     iso
-}
-
-private sealed class WeinprobeListEntry {
-    data class DateHeader(val group: WeinprobeDateGroup) : WeinprobeListEntry()
-    data class Row(val entry: WeinprobeEntry) : WeinprobeListEntry()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,18 +85,8 @@ fun WeinprobeScreen(
     var resultMessage by remember { mutableStateOf<String?>(null) }
     var expandedDatum by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val flatList = remember(dateGroups, expandedDatum) {
-        buildList {
-            dateGroups.forEach { group ->
-                add(WeinprobeListEntry.DateHeader(group))
-                if (group.datum == expandedDatum) {
-                    group.entries.forEach { add(WeinprobeListEntry.Row(it)) }
-                }
-            }
-        }
-    }
     val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
+    val editor = rememberInlineListEditor(listState)
 
     val tableScroll = rememberScrollState()
     Scaffold(
@@ -129,27 +115,19 @@ fun WeinprobeScreen(
                 Text("Noch keine Weinprobe angelegt. Oben rechts mit + eine neue anlegen - übernimmt automatisch alle Sorten mit Ist-Bestand aus dem Weinbestand.", style = MaterialTheme.typography.bodyMedium)
             }
         } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.padding(padding).padding(horizontal = 12.dp).fillMaxWidth().imePadding(),
-                contentPadding = PaddingValues(vertical = 8.dp)
-            ) {
-                itemsIndexed(
-                    flatList,
-                    key = { _, entry ->
-                        when (entry) {
-                            is WeinprobeListEntry.DateHeader -> "header_${entry.group.datum}"
-                            is WeinprobeListEntry.Row -> entry.entry.id
-                        }
-                    }
-                ) { index, entry ->
-                    when (entry) {
-                        is WeinprobeListEntry.DateHeader -> {
-                            val isExpanded = entry.group.datum == expandedDatum
+            BoxWithConstraints(Modifier.padding(padding).padding(horizontal = 12.dp).fillMaxWidth().imePadding()) {
+                val table = listTableLayout(maxWidth, TABLE_WIDTH, LocalDensity.current.fontScale.coerceAtLeast(1f), tableScroll)
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(vertical = 8.dp)
+                ) {
+                    dateGroups.forEach { group ->
+                        val isExpanded = group.datum == expandedDatum
+                        item(key = "header_${group.datum}", contentType = "header") {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { expandedDatum = if (isExpanded) null else entry.group.datum }
+                                    .clickable { editor.close(); expandedDatum = if (isExpanded) null else group.datum }
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -162,18 +140,18 @@ fun WeinprobeScreen(
                                             contentDescription = null
                                         )
                                         Text(
-                                            "${displayDate(entry.group.datum)} (${entry.group.entries.size})",
+                                            "${displayDate(group.datum)} (${group.entries.size})",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     }
-                                    IconButton(onClick = { confirmDeleteDatum = entry.group.datum }, modifier = Modifier.size(48.dp)) {
+                                    IconButton(onClick = { confirmDeleteDatum = group.datum }, modifier = Modifier.size(48.dp)) {
                                         Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Diese Weinprobe in den Papierkorb", modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 if (isExpanded) {
-                                    TableRow(tableScroll, TABLE_WIDTH, header = true) {
+                                    ListTableRow(table, header = true) {
                                         ColumnLabel("Sorte", Modifier.weight(1f))
                                         ColumnLabel("Bemerkung", Modifier.weight(1.8f))
                                         Spacer(Modifier.width(DELETE_WIDTH))
@@ -182,16 +160,17 @@ fun WeinprobeScreen(
                                 HorizontalDivider()
                             }
                         }
-                        is WeinprobeListEntry.Row -> {
-                            WeinprobeRow(
-                                tableScroll = tableScroll,
-                                entry = entry.entry,
-                                onUpdate = { viewModel.updateEntry(it) },
-                                onDelete = { confirmDeleteEntry = entry.entry },
-                                onFocusGained = {
-                                    coroutineScope.launch { listState.animateScrollToItem(index) }
-                                }
-                            )
+                        if (isExpanded) {
+                            items(group.entries, key = { "row_${it.id}" }, contentType = { "row" }) { item ->
+                                WeinprobeRow(
+                                    table = table,
+                                    editor = editor,
+                                    entry = item,
+                                    pendingEdit = { viewModel.pendingEdit(item) },
+                                    onUpdate = { viewModel.updateEntry(it) },
+                                    onDelete = { confirmDeleteEntry = item }
+                                )
+                            }
                         }
                     }
                 }
@@ -268,27 +247,26 @@ private fun ColumnLabel(text: String, modifier: Modifier) {
 
 @Composable
 private fun WeinprobeRow(
-    tableScroll: ScrollState,
+    table: ListTableLayout,
+    editor: InlineListEditor,
     entry: WeinprobeEntry,
+    pendingEdit: () -> WeinprobeEntry,
     onUpdate: (WeinprobeEntry) -> Unit,
-    onDelete: () -> Unit,
-    onFocusGained: () -> Unit
+    onDelete: () -> Unit
 ) {
-    var sorte by remember(entry.id) { mutableStateOf(entry.sorte) }
-    var bemerkung by remember(entry.id) { mutableStateOf(entry.bemerkung) }
-    var userEdited by remember(entry.id) { mutableStateOf(false) }
+    val initial = remember(entry) { pendingEdit() }
+    val rowKey = "row_${entry.id}"
+    var sorte by remember(entry.id, initial.sorte) { mutableStateOf(initial.sorte) }
+    var bemerkung by remember(entry.id, initial.bemerkung) { mutableStateOf(initial.bemerkung) }
 
-    LaunchedEffect(sorte, bemerkung) {
-        if (userEdited) {
-            delay(500)
-            onUpdate(entry.copy(sorte = sorte, bemerkung = bemerkung))
-        }
+    fun saveDraft() {
+        onUpdate(entry.copy(sorte = sorte, bemerkung = bemerkung))
     }
 
     Column {
-        TableRow(tableScroll, TABLE_WIDTH) {
-            TableField("Sorte", sorte, { sorte = it; userEdited = true }, Modifier.weight(1f), onFocus = onFocusGained)
-            TableField("Bemerkung", bemerkung, { bemerkung = it; userEdited = true }, Modifier.weight(1.8f), onFocus = onFocusGained)
+        ListTableRow(table) {
+            InlineListField(editor, rowKey, "Sorte", sorte, { sorte = it; saveDraft() }, Modifier.weight(1f))
+            InlineListField(editor, rowKey, "Bemerkung", bemerkung, { bemerkung = it; saveDraft() }, Modifier.weight(1.8f))
             IconButton(onClick = onDelete, modifier = Modifier.size(DELETE_WIDTH)) {
                 Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Entfernen", modifier = Modifier.size(18.dp))
             }

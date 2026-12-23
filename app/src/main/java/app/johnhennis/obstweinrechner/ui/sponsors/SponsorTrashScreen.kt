@@ -67,7 +67,7 @@ fun SponsorTrashScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 trashedByYear.forEach { group ->
-                    item(key = "header_${group.jahr}") {
+                    item(key = "header_${group.jahr}", contentType = "header") {
                         Column(Modifier.fillMaxWidth()) {
                             Text("${group.jahr} (${group.sponsors.size})", style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)

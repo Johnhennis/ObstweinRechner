@@ -5,9 +5,12 @@ import androidx.lifecycle.viewModelScope
 import app.johnhennis.obstweinrechner.data.WeinprobeEntry
 import app.johnhennis.obstweinrechner.data.WeinprobeRepository
 import app.johnhennis.obstweinrechner.data.WineStockItemRepository
+import app.johnhennis.obstweinrechner.ui.common.DebouncedEdits
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -22,11 +25,13 @@ class WeinprobeViewModel(
     private val wineStockItemRepository: WineStockItemRepository
 ) : ViewModel() {
 
+    private val edits = DebouncedEdits<WeinprobeEntry>(viewModelScope) { it.id }
+
     val dateGroups: StateFlow<List<WeinprobeDateGroup>> = repository.allEntries.map { entries ->
         entries.groupBy { it.datum }
             .toSortedMap(compareByDescending { it })
             .map { (datum, list) -> WeinprobeDateGroup(datum = datum, entries = list.sortedBy { it.sorte }) }
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = emptyList()
     )
 
@@ -34,7 +39,7 @@ class WeinprobeViewModel(
         entries.groupBy { it.datum }
             .toSortedMap(compareByDescending { it })
             .map { (datum, list) -> WeinprobeDateGroup(datum = datum, entries = list.sortedBy { it.sorte }) }
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = emptyList()
     )
 
@@ -55,15 +60,19 @@ class WeinprobeViewModel(
         }
     }
 
+    internal fun pendingEdit(entry: WeinprobeEntry): WeinprobeEntry = edits.current(entry)
+
     fun updateEntry(entry: WeinprobeEntry) {
-        viewModelScope.launch { repository.update(entry) }
+        edits.submit(entry, repository::update)
     }
 
     fun deleteEntry(entry: WeinprobeEntry) {
+        edits.cancel(entry.id)
         viewModelScope.launch { repository.moveToTrash(entry) }
     }
 
     fun deleteDatum(datum: String) {
+        edits.cancelMatching { it.datum == datum }
         viewModelScope.launch { repository.moveDatumToTrash(datum) }
     }
 

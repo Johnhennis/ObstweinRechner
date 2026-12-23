@@ -116,7 +116,7 @@ fun ShoppingListScreen(
             ) {
                 groups.forEach { (quelle, groupEntries) ->
                     val isExpanded = quelle !in collapsedQuellen
-                    item(key = "header_$quelle") {
+                    item(key = "header_$quelle", contentType = "header") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth().heightIn(min = 48.dp)
@@ -138,7 +138,7 @@ fun ShoppingListScreen(
                         }
                     }
                     if (isExpanded) {
-                        items(groupEntries, key = { it.itemId }) { entry ->
+                        items(groupEntries, key = { it.itemId }, contentType = { "entry" }) { entry ->
                             CellarCard(
                                 modifier = Modifier.fillMaxWidth().clickable { quelleTarget = entry }
                             ) {

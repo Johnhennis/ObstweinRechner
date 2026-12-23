@@ -1,8 +1,8 @@
 package app.johnhennis.obstweinrechner.ui.prices
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -37,7 +38,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,11 +54,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.johnhennis.obstweinrechner.data.FruitPrice
 import app.johnhennis.obstweinrechner.ui.AppViewModelFactory
 import app.johnhennis.obstweinrechner.ui.common.CellarTopAppBar
+import app.johnhennis.obstweinrechner.ui.common.InlineListEditor
+import app.johnhennis.obstweinrechner.ui.common.InlineListField
+import app.johnhennis.obstweinrechner.ui.common.ListTableLayout
+import app.johnhennis.obstweinrechner.ui.common.ListTableRow
 import app.johnhennis.obstweinrechner.ui.common.ScaledContent
-import app.johnhennis.obstweinrechner.ui.common.TableField
-import app.johnhennis.obstweinrechner.ui.common.TableRow
+import app.johnhennis.obstweinrechner.ui.common.listTableLayout
+import app.johnhennis.obstweinrechner.ui.common.rememberInlineListEditor
 import java.util.Locale
-import kotlinx.coroutines.delay
 
 private val TABLE_WIDTH = 336.dp
 private val DELETE_WIDTH = 48.dp
@@ -107,6 +110,8 @@ fun PricesScreen(
     }
 
     val tableScroll = rememberScrollState()
+    val listState = rememberLazyListState()
+    val editor = rememberInlineListEditor(listState)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -133,68 +138,73 @@ fun PricesScreen(
                 Text("Noch keine Preise erfasst. Oben rechts mit + einen Preis hinzufügen.", style = MaterialTheme.typography.bodyMedium)
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.padding(padding).padding(horizontal = 12.dp).fillMaxWidth().imePadding(),
-                contentPadding = PaddingValues(vertical = 8.dp)
-            ) {
-                yearGroups.forEach { group ->
-                    val isExpanded = group.jahr == expandedYear
-                    item(key = "header_${group.jahr}") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { expandedYear = if (isExpanded) null else group.jahr }
-                                .padding(vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                    contentDescription = null
-                                )
-                                Text(
-                                    "${group.jahr} (${group.rows.size})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+            BoxWithConstraints(Modifier.padding(padding).padding(horizontal = 12.dp).fillMaxWidth().imePadding()) {
+                val table = listTableLayout(maxWidth, TABLE_WIDTH, LocalDensity.current.fontScale.coerceAtLeast(1f), tableScroll)
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(vertical = 8.dp)
+                ) {
+                    yearGroups.forEach { group ->
+                        val isExpanded = group.jahr == expandedYear
+                        item(key = "header_${group.jahr}", contentType = "header") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { editor.close(); expandedYear = if (isExpanded) null else group.jahr }
+                                    .padding(vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                        contentDescription = null
+                                    )
+                                    Text(
+                                        "${group.jahr} (${group.rows.size})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                IconButton(onClick = { confirmDeleteYear = group.jahr }, modifier = Modifier.size(48.dp)) {
+                                    Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Jahr ${group.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
+                                }
                             }
-                            IconButton(onClick = { confirmDeleteYear = group.jahr }, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Jahr ${group.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
-                            }
+                            HorizontalDivider()
                         }
-                        HorizontalDivider()
-                    }
-                    if (isExpanded) {
-                        item(key = "columns_${group.jahr}") {
-                            TableRow(tableScroll, TABLE_WIDTH, header = true) {
-                                SortableColumnLabel(
-                                    "Frucht", sortColumn == SortColumn.FRUCHT, sortDirection,
-                                    { onSortClick(SortColumn.FRUCHT) }, Modifier.weight(1.3f)
-                                )
-                                SortableColumnLabel(
-                                    "Datum", sortColumn == SortColumn.DATUM, sortDirection,
-                                    { onSortClick(SortColumn.DATUM) }, Modifier.width(88.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))
-                                )
-                                SortableColumnLabel(
-                                    "Preis €", sortColumn == SortColumn.PREIS, sortDirection,
-                                    { onSortClick(SortColumn.PREIS) }, Modifier.width(62.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))
-                                )
-                                SortableColumnLabel(
-                                    "Quelle", sortColumn == SortColumn.QUELLE, sortDirection,
-                                    { onSortClick(SortColumn.QUELLE) }, Modifier.weight(1f)
-                                )
-                                Spacer(Modifier.width(DELETE_WIDTH))
+                        if (isExpanded) {
+                            item(key = "columns_${group.jahr}", contentType = "columns") {
+                                ListTableRow(table, header = true) {
+                                    SortableColumnLabel(
+                                        "Frucht", sortColumn == SortColumn.FRUCHT, sortDirection,
+                                        { onSortClick(SortColumn.FRUCHT) }, Modifier.weight(1.3f)
+                                    )
+                                    SortableColumnLabel(
+                                        "Datum", sortColumn == SortColumn.DATUM, sortDirection,
+                                        { onSortClick(SortColumn.DATUM) }, Modifier.width(88.dp * table.fontScale)
+                                    )
+                                    SortableColumnLabel(
+                                        "Preis €", sortColumn == SortColumn.PREIS, sortDirection,
+                                        { onSortClick(SortColumn.PREIS) }, Modifier.width(62.dp * table.fontScale)
+                                    )
+                                    SortableColumnLabel(
+                                        "Quelle", sortColumn == SortColumn.QUELLE, sortDirection,
+                                        { onSortClick(SortColumn.QUELLE) }, Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(DELETE_WIDTH))
+                                }
                             }
-                        }
-                        items(sortedRows, key = { it.price.id }) { row ->
-                            PriceRow(
-                                tableScroll = tableScroll,
-                                row = row,
-                                onUpdate = { viewModel.updateEntry(it) },
-                                onDelete = { confirmDeleteEntry = row.price }
-                            )
+                            items(sortedRows, key = { "row_${it.price.id}" }, contentType = { "row" }) { row ->
+                                PriceRow(
+                                    table = table,
+                                    editor = editor,
+                                    row = row,
+                                    pendingEdit = { viewModel.pendingEdit(row.price) },
+                                    onUpdate = { viewModel.updateEntry(it) },
+                                    onDelete = { confirmDeleteEntry = row.price }
+                                )
+                            }
                         }
                     }
                 }
@@ -281,47 +291,48 @@ private fun SortableColumnLabel(
 
 @Composable
 private fun PriceRow(
-    tableScroll: ScrollState,
+    table: ListTableLayout,
+    editor: InlineListEditor,
     row: PriceRow,
+    pendingEdit: () -> FruitPrice,
     onUpdate: (FruitPrice) -> Unit,
     onDelete: () -> Unit
 ) {
     val price = row.price
-    var fruchtart by remember(price.id) { mutableStateOf(price.fruchtart) }
-    var datum by remember(price.id) { mutableStateOf(price.datum) }
-    var preisText by remember(price.id) { mutableStateOf(if (price.preis == 0.0) "" else fmt(price.preis)) }
-    var quelle by remember(price.id) { mutableStateOf(price.quelle) }
-    var userEdited by remember(price.id) { mutableStateOf(false) }
+    val initial = remember(price) { pendingEdit() }
+    val rowKey = "row_${price.id}"
+    var fruchtart by remember(price.id, initial.fruchtart) { mutableStateOf(initial.fruchtart) }
+    var datum by remember(price.id, initial.datum) { mutableStateOf(initial.datum) }
+    var preisText by remember(price.id, initial.preis) { mutableStateOf(if (initial.preis == 0.0) "" else fmt(initial.preis)) }
+    var quelle by remember(price.id, initial.quelle) { mutableStateOf(initial.quelle) }
 
-    LaunchedEffect(fruchtart, datum, preisText, quelle) {
-        if (userEdited) {
-            delay(500)
-            onUpdate(
-                price.copy(
-                    fruchtart = fruchtart,
-                    datum = datum,
-                    preis = preisText.replace(',', '.').toDoubleOrNull() ?: price.preis,
-                    quelle = quelle
-                )
+    fun saveDraft() {
+        onUpdate(
+            price.copy(
+                fruchtart = fruchtart,
+                datum = datum,
+                preis = preisText.replace(',', '.').toDoubleOrNull() ?: price.preis,
+                quelle = quelle
             )
-        }
+        )
     }
 
     Column {
-        TableRow(tableScroll, TABLE_WIDTH) {
-            TableField("Frucht", fruchtart, { fruchtart = it; userEdited = true }, Modifier.weight(1.3f))
-            TableField("Datum", datum, { datum = it; userEdited = true }, Modifier.width(88.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)))
-            TableField(
+        ListTableRow(table) {
+            InlineListField(editor, rowKey, "Frucht", fruchtart, { fruchtart = it; saveDraft() }, Modifier.weight(1.3f))
+            InlineListField(editor, rowKey, "Datum", datum, { datum = it; saveDraft() }, Modifier.width(88.dp * table.fontScale))
+            InlineListField(
+                editor, rowKey,
                 label = "Preis €",
                 value = preisText,
-                onValueChange = { new -> if (new.isEmpty() || new.matches(Regex("^[0-9]*[.,]?[0-9]*$"))) { preisText = new; userEdited = true } },
-                modifier = Modifier.width(62.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
+                onValueChange = { new -> if (new.isEmpty() || new.matches(Regex("^[0-9]*[.,]?[0-9]*$"))) { preisText = new; saveDraft() } },
+                modifier = Modifier.width(62.dp * table.fontScale),
                 keyboardType = KeyboardType.Decimal,
-                onFocusLost = {
+                onEditingFinished = {
                     preisText.replace(',', '.').toDoubleOrNull()?.let { preisText = fmt(it) }
                 }
             )
-            TableField("Quelle", quelle, { quelle = it; userEdited = true }, Modifier.weight(1f))
+            InlineListField(editor, rowKey, "Quelle", quelle, { quelle = it; saveDraft() }, Modifier.weight(1f))
             IconButton(onClick = onDelete, modifier = Modifier.size(DELETE_WIDTH)) {
                 Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Entfernen", modifier = Modifier.size(18.dp))
             }

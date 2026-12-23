@@ -1,5 +1,7 @@
 package app.johnhennis.obstweinrechner.ui.shopping
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.johnhennis.obstweinrechner.data.ManualShoppingItem
@@ -86,7 +88,7 @@ class ShoppingListViewModel(
         }
 
         (fromStock + fromManual).sortedBy { it.name }
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList()

@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -36,17 +36,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -54,15 +51,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.johnhennis.obstweinrechner.data.FruitSponsor
 import app.johnhennis.obstweinrechner.ui.AppViewModelFactory
 import app.johnhennis.obstweinrechner.ui.common.CellarTopAppBar
+import app.johnhennis.obstweinrechner.ui.common.InlineListEditor
+import app.johnhennis.obstweinrechner.ui.common.InlineListField
 import app.johnhennis.obstweinrechner.ui.common.ScaledContent
+import app.johnhennis.obstweinrechner.ui.common.rememberInlineListEditor
 import app.johnhennis.obstweinrechner.ui.common.tableHeader
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-
-private sealed class SponsorListEntry {
-    data class YearHeader(val jahr: Int, val count: Int) : SponsorListEntry()
-    data class Row(val sponsor: FruitSponsor) : SponsorListEntry()
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,18 +71,8 @@ fun SponsorScreen(
     var confirmDeleteSponsor by remember { mutableStateOf<FruitSponsor?>(null) }
     var expandedYear by rememberSaveable { mutableStateOf<Int?>(viewModel.currentYear) }
 
-    val flatList = remember(yearGroups, expandedYear) {
-        buildList {
-            yearGroups.forEach { group ->
-                add(SponsorListEntry.YearHeader(group.jahr, group.sponsors.size))
-                if (group.jahr == expandedYear) {
-                    group.sponsors.forEach { add(SponsorListEntry.Row(it)) }
-                }
-            }
-        }
-    }
     val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
+    val editor = rememberInlineListEditor(listState)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -122,64 +105,56 @@ fun SponsorScreen(
                 modifier = Modifier.padding(padding).padding(horizontal = 12.dp).fillMaxWidth().imePadding(),
                 contentPadding = PaddingValues(vertical = 8.dp)
             ) {
-                itemsIndexed(
-                    flatList,
-                    key = { _, entry ->
-                        when (entry) {
-                            is SponsorListEntry.YearHeader -> "header_${entry.jahr}"
-                            is SponsorListEntry.Row -> entry.sponsor.id
+                yearGroups.forEach { group ->
+                    val isExpanded = group.jahr == expandedYear
+                    item(key = "header_${group.jahr}", contentType = "header") {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { editor.close(); expandedYear = if (isExpanded) null else group.jahr }
+                                    .padding(vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                        contentDescription = null
+                                    )
+                                    Text(
+                                        "${group.jahr} (${group.sponsors.size})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                IconButton(onClick = { confirmDeleteYear = group.jahr }, modifier = Modifier.size(48.dp)) {
+                                    Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Jahr ${group.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            if (isExpanded) {
+                                Row(
+                                    modifier = Modifier.tableHeader(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    ColumnLabel("Wer", Modifier.weight(1f))
+                                    ColumnLabel("Sorte", Modifier.weight(1f))
+                                    Spacer(Modifier.width(48.dp))
+                                }
+                            }
+                            HorizontalDivider(modifier = Modifier.padding(bottom = 6.dp))
                         }
                     }
-                ) { index, entry ->
-                    when (entry) {
-                        is SponsorListEntry.YearHeader -> {
-                            val isExpanded = entry.jahr == expandedYear
-                            Column {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { expandedYear = if (isExpanded) null else entry.jahr }
-                                        .padding(vertical = 2.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                            contentDescription = null
-                                        )
-                                        Text(
-                                            "${entry.jahr} (${entry.count})",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                    IconButton(onClick = { confirmDeleteYear = entry.jahr }, modifier = Modifier.size(48.dp)) {
-                                        Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Jahr ${entry.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                                if (isExpanded) {
-                                    Row(
-                                        modifier = Modifier.tableHeader(),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        ColumnLabel("Wer", Modifier.weight(1f))
-                                        ColumnLabel("Sorte", Modifier.weight(1f))
-                                        Spacer(Modifier.width(48.dp))
-                                    }
-                                }
-                                HorizontalDivider(modifier = Modifier.padding(bottom = 6.dp))
-                            }
-                        }
-                        is SponsorListEntry.Row -> {
+                    if (isExpanded) {
+                        items(group.sponsors, key = { "row_${it.id}" }, contentType = { "row" }) { item ->
                             SponsorRow(
-                                sponsor = entry.sponsor,
-                                onUpdate = { viewModel.updateSponsor(it) },
-                                onDelete = { confirmDeleteSponsor = entry.sponsor },
-                                onFocusGained = {
-                                    coroutineScope.launch { listState.animateScrollToItem(index) }
-                                }
+                                editor = editor,
+                                sponsor = item,
+                                pendingEdit = { viewModel.pendingEdit(item) },
+                                onUpdate = { viewModel.editSponsor(it) },
+                                onUpdateImmediately = viewModel::updateSponsor,
+                                onDelete = { confirmDeleteSponsor = item }
                             )
                         }
                     }
@@ -247,20 +222,20 @@ private fun ColumnLabel(text: String, modifier: Modifier) {
 
 @Composable
 private fun SponsorRow(
+    editor: InlineListEditor,
     sponsor: FruitSponsor,
+    pendingEdit: () -> FruitSponsor,
     onUpdate: (FruitSponsor) -> Unit,
-    onDelete: () -> Unit,
-    onFocusGained: () -> Unit
+    onUpdateImmediately: (FruitSponsor) -> Unit,
+    onDelete: () -> Unit
 ) {
-    var wer by remember(sponsor.id) { mutableStateOf(sponsor.wer) }
-    var sorte by remember(sponsor.id) { mutableStateOf(sponsor.sorte) }
-    var userEdited by remember(sponsor.id) { mutableStateOf(false) }
+    val initial = remember(sponsor) { pendingEdit() }
+    val rowKey = "row_${sponsor.id}"
+    var wer by remember(sponsor.id, initial.wer) { mutableStateOf(initial.wer) }
+    var sorte by remember(sponsor.id, initial.sorte) { mutableStateOf(initial.sorte) }
 
-    LaunchedEffect(wer, sorte) {
-        if (userEdited) {
-            delay(500)
-            onUpdate(sponsor.copy(wer = wer, sorte = sorte))
-        }
+    fun saveDraft() {
+        onUpdate(sponsor.copy(wer = wer, sorte = sorte))
     }
 
     Column(
@@ -271,8 +246,8 @@ private fun SponsorRow(
             .padding(10.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            RowField(wer, { wer = it; userEdited = true }, "Wer", Modifier.weight(1f), onFocus = onFocusGained)
-            RowField(sorte, { sorte = it; userEdited = true }, "Sorte", Modifier.weight(1f), onFocus = onFocusGained)
+            InlineListField(editor, rowKey, "Wer", wer, { wer = it; saveDraft() }, Modifier.weight(1f), showLabel = true)
+            InlineListField(editor, rowKey, "Sorte", sorte, { sorte = it; saveDraft() }, Modifier.weight(1f), showLabel = true)
             IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Entfernen", modifier = Modifier.size(18.dp))
             }
@@ -280,29 +255,11 @@ private fun SponsorRow(
         Row(modifier = Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(
                 checked = sponsor.geschenkt,
-                onCheckedChange = { onUpdate(sponsor.copy(wer = wer, sorte = sorte, geschenkt = it)) }
+                onCheckedChange = { onUpdateImmediately(sponsor.copy(wer = wer, sorte = sorte, geschenkt = it)) }
             )
             Text("Geschenkt", style = MaterialTheme.typography.bodyMedium)
         }
     }
-}
-
-@Composable
-private fun RowField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    modifier: Modifier = Modifier,
-    onFocus: () -> Unit = {}
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-        textStyle = MaterialTheme.typography.bodySmall,
-        singleLine = true,
-        modifier = modifier.onFocusChanged { if (it.isFocused) onFocus() }
-    )
 }
 
 @Composable

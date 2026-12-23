@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,17 +34,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -52,18 +49,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.johnhennis.obstweinrechner.data.StockItem
 import app.johnhennis.obstweinrechner.ui.AppViewModelFactory
 import app.johnhennis.obstweinrechner.ui.common.CellarTopAppBar
+import app.johnhennis.obstweinrechner.ui.common.InlineListEditor
+import app.johnhennis.obstweinrechner.ui.common.InlineListField
 import app.johnhennis.obstweinrechner.ui.common.ScaledContent
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import app.johnhennis.obstweinrechner.ui.common.rememberInlineListEditor
 
 private fun tryParse(s: String): Double? = s.trim().replace(',', '.').toDoubleOrNull()
 
 private fun fmtNum(v: Double): String = if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
-
-private sealed class StockListEntry {
-    data class YearHeader(val jahr: Int, val count: Int) : StockListEntry()
-    data class Row(val item: StockItem) : StockListEntry()
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,18 +76,8 @@ fun StockScreen(
 
     val latestYear = yearGroups.maxOfOrNull { it.jahr }
 
-    val flatList = remember(yearGroups, expandedYear) {
-        buildList {
-            yearGroups.forEach { group ->
-                add(StockListEntry.YearHeader(group.jahr, group.items.size))
-                if (group.jahr == expandedYear) {
-                    group.items.forEach { add(StockListEntry.Row(it)) }
-                }
-            }
-        }
-    }
     val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
+    val editor = rememberInlineListEditor(listState)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -132,54 +115,45 @@ fun StockScreen(
                 modifier = Modifier.padding(padding).padding(horizontal = 12.dp).fillMaxWidth().imePadding(),
                 contentPadding = PaddingValues(vertical = 8.dp)
             ) {
-                itemsIndexed(
-                    flatList,
-                    key = { _, entry ->
-                        when (entry) {
-                            is StockListEntry.YearHeader -> "header_${entry.jahr}"
-                            is StockListEntry.Row -> entry.item.id
+                yearGroups.forEach { group ->
+                    val isExpanded = group.jahr == expandedYear
+                    item(key = "header_${group.jahr}", contentType = "header") {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { editor.close(); expandedYear = if (isExpanded) null else group.jahr }
+                                    .padding(vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                        contentDescription = null
+                                    )
+                                    Text(
+                                        "${group.jahr} (${group.items.size})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                IconButton(onClick = { confirmDeleteYear = group.jahr }, modifier = Modifier.size(48.dp)) {
+                                    Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Jahr ${group.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            HorizontalDivider(modifier = Modifier.padding(bottom = 6.dp))
                         }
                     }
-                ) { index, entry ->
-                    when (entry) {
-                        is StockListEntry.YearHeader -> {
-                            val isExpanded = entry.jahr == expandedYear
-                            Column {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { expandedYear = if (isExpanded) null else entry.jahr }
-                                        .padding(vertical = 2.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                            contentDescription = null
-                                        )
-                                        Text(
-                                            "${entry.jahr} (${entry.count})",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                    IconButton(onClick = { confirmDeleteYear = entry.jahr }, modifier = Modifier.size(48.dp)) {
-                                        Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Jahr ${entry.jahr} in den Papierkorb", modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                                HorizontalDivider(modifier = Modifier.padding(bottom = 6.dp))
-                            }
-                        }
-                        is StockListEntry.Row -> {
+                    if (isExpanded) {
+                        items(group.items, key = { "row_${it.id}" }, contentType = { "row" }) { item ->
                             StockRow(
-                                item = entry.item,
+                                editor = editor,
+                                item = item,
+                                pendingEdit = { viewModel.pendingEdit(item) },
                                 onUpdate = { viewModel.updateItem(it) },
-                                onDelete = { confirmDeleteItem = entry.item },
-                                onFocusGained = {
-                                    coroutineScope.launch { listState.animateScrollToItem(index) }
-                                }
+                                onDelete = { confirmDeleteItem = item }
                             )
                         }
                     }
@@ -269,23 +243,22 @@ fun StockScreen(
 
 @Composable
 private fun StockRow(
+    editor: InlineListEditor,
     item: StockItem,
+    pendingEdit: () -> StockItem,
     onUpdate: (StockItem) -> Unit,
-    onDelete: () -> Unit,
-    onFocusGained: () -> Unit
+    onDelete: () -> Unit
 ) {
-    var art by remember(item.id) { mutableStateOf(item.art) }
-    var quelle by remember(item.id) { mutableStateOf(item.quelle) }
-    var bestandVorjahr by remember(item.id) { mutableStateOf(item.bestandVorjahr) }
-    var bedarf by remember(item.id) { mutableStateOf(item.bedarf) }
-    var rest by remember(item.id) { mutableStateOf(item.rest) }
-    var userEdited by remember(item.id) { mutableStateOf(false) }
+    val initial = remember(item) { pendingEdit() }
+    val rowKey = "row_${item.id}"
+    var art by remember(item.id, initial.art) { mutableStateOf(initial.art) }
+    var quelle by remember(item.id, initial.quelle) { mutableStateOf(initial.quelle) }
+    var bestandVorjahr by remember(item.id, initial.bestandVorjahr) { mutableStateOf(initial.bestandVorjahr) }
+    var bedarf by remember(item.id, initial.bedarf) { mutableStateOf(initial.bedarf) }
+    var rest by remember(item.id, initial.rest) { mutableStateOf(initial.rest) }
 
-    LaunchedEffect(art, quelle, bestandVorjahr, bedarf, rest) {
-        if (userEdited) {
-            delay(500)
-            onUpdate(item.copy(art = art, quelle = quelle, bestandVorjahr = bestandVorjahr, bedarf = bedarf, rest = rest))
-        }
+    fun saveDraft() {
+        onUpdate(item.copy(art = art, quelle = quelle, bestandVorjahr = bestandVorjahr, bedarf = bedarf, rest = rest))
     }
 
     val bedarfNum = tryParse(bedarf)
@@ -303,8 +276,8 @@ private fun StockRow(
             .padding(10.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            CompactField(art, { art = it; userEdited = true }, "Art", Modifier.weight(1.4f), onFocus = onFocusGained)
-            CompactField(quelle, { quelle = it; userEdited = true }, "Quelle", Modifier.weight(1f), onFocus = onFocusGained)
+            InlineListField(editor, rowKey, "Art", art, { art = it; saveDraft() }, Modifier.weight(1.4f), showLabel = true)
+            InlineListField(editor, rowKey, "Quelle", quelle, { quelle = it; saveDraft() }, Modifier.weight(1f), showLabel = true)
             IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Filled.Delete, tint = MaterialTheme.colorScheme.error, contentDescription = "Entfernen", modifier = Modifier.size(18.dp))
             }
@@ -314,9 +287,9 @@ private fun StockRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CompactField(bestandVorjahr, { bestandVorjahr = it; userEdited = true }, "Bestand", Modifier.weight(1f), onFocus = onFocusGained)
-            CompactField(bedarf, { bedarf = it; userEdited = true }, "Bedarf", Modifier.weight(1f), onFocus = onFocusGained)
-            CompactField(rest, { rest = it; userEdited = true }, "Rest", Modifier.weight(1f), onFocus = onFocusGained)
+            InlineListField(editor, rowKey, "Bestand", bestandVorjahr, { bestandVorjahr = it; saveDraft() }, Modifier.weight(1f), showLabel = true)
+            InlineListField(editor, rowKey, "Bedarf", bedarf, { bedarf = it; saveDraft() }, Modifier.weight(1f), showLabel = true)
+            InlineListField(editor, rowKey, "Rest", rest, { rest = it; saveDraft() }, Modifier.weight(1f), showLabel = true)
         }
         if (verbraucht != null) {
             Text(
@@ -327,26 +300,6 @@ private fun StockRow(
             )
         }
     }
-}
-
-@Composable
-private fun CompactField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    modifier: Modifier = Modifier,
-    keyboardType: KeyboardType = KeyboardType.Text,
-    onFocus: () -> Unit = {}
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-        textStyle = MaterialTheme.typography.bodySmall,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        modifier = modifier.onFocusChanged { if (it.isFocused) onFocus() }
-    )
 }
 
 @Composable

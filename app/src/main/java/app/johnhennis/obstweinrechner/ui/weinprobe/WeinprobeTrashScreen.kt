@@ -74,7 +74,7 @@ fun WeinprobeTrashScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 trashedByDate.forEach { group ->
-                    item(key = "header_${group.datum}") {
+                    item(key = "header_${group.datum}", contentType = "header") {
                         Column(Modifier.fillMaxWidth()) {
                             Text("${displayDate(group.datum)} (${group.entries.size})", style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
