@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 
 data class WineOrderYearGroup(
     val jahr: Int,
@@ -123,7 +124,14 @@ class WineOrderViewModel(
         }
     }
 
-    fun rescheduleAllPending(context: Context) {
-        yearGroups.value.forEach { group -> group.orders.forEach { order -> scheduleReminders(context, order) } }
+    suspend fun rescheduleAllPending(context: Context) {
+        for (group in yearGroups.value) {
+            for (order in group.orders) {
+                scheduleReminders(context, order)
+                // Die nächste Bestellung erst nach anderen UI-Ereignissen bearbeiten.
+                // Ein neuer Datenstand kann diesen Durchlauf hier abbrechen.
+                yield()
+            }
+        }
     }
 }

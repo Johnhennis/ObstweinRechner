@@ -71,13 +71,14 @@ private fun pendingIntentFor(context: Context, order: WineOrder, offsetHours: In
 
 fun cancelAllPossibleReminders(context: Context, orderId: String) {
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+    val intent = Intent(context, ReminderReceiver::class.java)
     (1..24).forEach { hours ->
-        val intent = Intent(context, ReminderReceiver::class.java)
+        // Beim Abbrechen nur vorhandene PendingIntents nachschlagen.
         val pendingIntent = PendingIntent.getBroadcast(
             context, requestCode(orderId, hours), intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         )
-        alarmManager.cancel(pendingIntent)
+        if (pendingIntent != null) alarmManager.cancel(pendingIntent)
     }
 }
 
